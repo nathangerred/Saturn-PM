@@ -1,0 +1,109 @@
+# Data Sources
+
+Status key:
+
+- **Implemented, tested offline**: code exists and is covered by tests using synthetic fixtures built from the provider's documented format.
+- **Live-verified**: tested against the real provider. Nothing is in this state yet.
+- **Researched**: documented below, not built.
+
+> **Important limitation (Nov 29, 2026):** the development session that produced this code had no network access to any weather provider (api.weather.gov, weather.gc.ca, NOAA WPC, Census and the rest were all blocked by the sandbox egress policy). Every provider detail below comes from the providers' published documentation as known to the engineer, **not** from a live response. Each item marked "VERIFY" must be checked with `pnpm smoke:nws` (and equivalents) before the related MVP criterion is treated as complete.
+
+## 1. NWS API (United States): alerts
+
+| | |
+|---|---|
+| Status | Implemented, tested offline. **Not live-verified.** |
+| Endpoint | `GET https://api.weather.gov/alerts/active?status=actual&event=<comma list>` |
+| Format | GeoJSON (`application/geo+json`), CAP-derived properties |
+| Auth | None. A `User-Agent` identifying the app and a contact is required (`NWS_USER_AGENT_APP`, `NWS_CONTACT_EMAIL`). |
+| Licence | US Government work, public domain |
+| Rate limit | Not published as a number. NWS asks for "reasonable" use and returns 429/503 when exceeded. Every 30 minutes is far below any plausible limit. |
+| Caching | Responses carry `Cache-Control`/`ETag`/`Last-Modified`; the client sends conditional requests and handles 304. VERIFY which headers are actually returned. |
+
+Fields captured: `id`, `event`, `messageType` (Alert/Update/Cancel), `status`, `headline`, `description`, `instruction`, `senderName`, `sent`, `effective`, `onset`, `expires`, `ends`, `severity`, `urgency`, `certainty`, `areaDesc`, `geocode.UGC`, `geocode.SAME`, `references[]`, `parameters.VTEC`, `parameters.NWSheadline`, geometry, plus our retrieval timestamp and a raw payload copy.
+
+Known behaviors the code handles:
+
+- **Geometry is often null.** Zone-based alerts carry UGC codes instead of a polygon. We resolve them against loaded NWS zone/county shapefiles (`geographic_boundaries`). If the zones are not loaded, the alert is stored with `geom_source = 'unresolved'` and is never placed on the map by guesswork.
+- `expires` is when the *message* expires; `ends` is when the *hazard* ends. Both are stored separately.
+- `Update` messages reference what they replace; we mark the referenced alert superseded. `Cancel` messages deactivate their references.
+- Absence from a complete, successful feed deactivates an alert. A failed, partial or malformed fetch never does.
+- `/alerts/active` is documented as unpaginated. If a `pagination.next` link ever appears, the run is marked `partial` and absence-based expiry is skipped.
+
+Event names used for filtering are in `src/lib/weather/event-types.ts`. **VERIFY** them against `GET /alerts/types`: NWS consolidated several winter products in recent years (e.g. Wind Chill products were renamed to Extreme Cold / Cold Weather Advisory), and legacy names are kept only so archived data still classifies.
+
+Snow and ice amounts are extracted from alert text by a deliberately conservative parser (`accumulation-parser.ts`). It only reads explicit numeric statements ("between 8 and 12 inches") and returns null otherwise. Null means *unknown* and is never scored as zero or as a favorable value. The sentence each amount came from is stored and shown in the UI.
+
+## 2. NWS API: zones, points, gridpoints (researched)
+
+- `/zones/{type}/{zoneId}` returns zone geometry one at a time. For bulk loading, the NWS GIS shapefiles are the better source: Public Forecast Zones (`z_*`), Counties (`c_*`) and Fire Zones, published at `https://www.weather.gov/gis/` with dated versions. Plan: a one-off loader into `geographic_boundaries`, refreshed when NWS publishes a new version. VERIFY current file names.
+- `/points/{lat},{lon}` maps a location to its forecast office and grid cell.
+- `/gridpoints/{wfo}/{x},{y}` returns raw NDFD forecast layers including `snowfallAmount` and `iceAccumulation` as time series (unit given per layer, typically `wmoUnit:mm`). **This is the recommended first snowfall/ice forecast source**: sample the grid at each market centroid and dealer location. It uses the API we already integrate, needs no raster processing, and gives quantitative amounts with valid periods.
+
+## 3. NOAA Weather Prediction Center (researched)
+
+| Product | Likely format | Use |
+|---|---|---|
+| Probabilistic Winter Precipitation Forecast (PWPF): snow/ice exceedance probabilities and percentiles | GRIB2; graphics; possibly KML/shapefile | Confidence factor; "chance of 4+/8+ inches" |
+| Winter Storm Severity Index (WSSI), Probabilistic WSSI | GIS downloads (KML/shapefile) per the WSSI page | Impact severity polygons |
+| Heavy snow / winter weather discussions | Text products | AI summaries only, never as structured data |
+
+Not every WPC graphic has a machine-readable equivalent. GRIB2 ingestion needs a raster toolchain (GDAL or `eccodes`) in the worker image, which is a material addition. Recommendation: ship gridpoint sampling (section 2) first, then add WSSI polygons (vector, simpler), then PWPF GRIB2 if probability bands prove valuable. VERIFY all paths and formats; the NOAA ArcGIS REST services at `mapservices.weather.noaa.gov` may expose some of these as queryable layers, which would avoid GRIB2 entirely.
+
+## 4. Environment and Climate Change Canada (researched)
+
+| | |
+|---|---|
+| Alerts | CAP XML on MSC Datamart (`dd.weather.gc.ca`), organized by date/office/hour; also exposed through MSC GeoMet OGC API (`api.weather.gc.ca`) as a weather alerts collection. VERIFY current paths: the Datamart directory layout has changed before. |
+| Format | CAP 1.2 XML with paired English and French `info` blocks; polygons in CAP `area` elements |
+| Licence | Environment and Climate Change Canada Data Servers End-use Licence (Open Government Licence terms). Attribution required. |
+| Auth | None |
+
+Normalization: same `NormalizedAlert` shape as NWS, `country_code = 'CA'`, original language preserved, English used for display with French stored. Canadian warning types (e.g. Snowfall Warning, Freezing Rain Warning, Winter Storm Warning, Blizzard Warning, Snow Squall Warning) need their own entries in the event map. Snowfall thresholds in Canadian alerts are in centimetres; values are stored in original units and converted to inches internally.
+
+## 5. Named winter storms (The Weather Channel)
+
+- TWC's names are a private naming convention, not an official NOAA/NWS designation.
+- No official public named-storm API is known. Assume none exists until proven otherwise.
+- weather.com's terms of use should be assumed to prohibit automated scraping. VERIFY the current terms before any automated retrieval. We will not bypass paywalls or anti-bot measures.
+
+**Recommended approach:**
+
+1. MVP: **manual verification**. An admin attaches a name to an existing storm with a source URL and publication time. Stored in `storm_name_verifications` with full audit trail. The storm keeps its stable `WS-` code.
+2. Optional: a licensed news search API surfaces *candidate* names ("Winter Storm X" mentioned near a region and date). Candidates are never applied automatically; an admin confirms. This needs your approval because it adds a paid service.
+
+A seasonal name list is never used to infer an assignment.
+
+## 6. Observed snowfall (researched)
+
+| Source | Notes |
+|---|---|
+| NWS Local Storm Reports (LSR) | Official spotter/observer reports with location, time and amount. Available as text products via `api.weather.gov/products/types/LSR`; parsing required. |
+| NWS Public Information Statements (PNS) | Storm-total snowfall summaries; free text, harder to parse reliably |
+| NOAA NOHRSC National Snowfall Analysis | Gridded observed snowfall (24/48/72h), GIS downloads. Best for post-storm area coverage. VERIFY formats. |
+| ECCC observations (SWOB, climate daily) | Station data with snowfall/snow-on-ground where reported |
+
+Post-storm opportunities use observed values only. A stale forecast is not evidence that snow fell (enforced in `score.ts`).
+
+## 7. Geographic boundaries (researched)
+
+| Dataset | Source | Licence |
+|---|---|---|
+| States, counties, CBSAs (metro areas), ZCTAs | US Census TIGER/Line or Cartographic Boundary Files | Public domain |
+| NWS forecast/county/fire zones | weather.gov GIS | Public domain |
+| Provinces, census divisions, CMAs, FSAs | Statistics Canada boundary files (2021 Census) | Statistics Canada Open Licence |
+
+Limitations shown in exports and UI:
+
+- ZCTAs approximate USPS ZIP delivery areas; they are not the same thing.
+- Canadian FSAs are the first three characters of a postal code; targeting below FSA level is not supported.
+- **Nielsen DMAs are proprietary.** If the DSP targets by DMA, we need a licensed DMA boundary file or the DSP's own mapping. Do not substitute CBSAs and call them DMAs.
+
+## 8. Notification and support services (researched)
+
+| Service | Cost model (VERIFY current pricing) | Notes |
+|---|---|---|
+| Pushover | One-time license per user per platform; app message allowance per month | Simple REST POST to `api.pushover.net/1/messages.json` with app token + user/group key |
+| Resend | Free tier with daily/monthly caps; paid above | Domain verification (DNS) required for the sender |
+| Twilio SMS | Per-message; US A2P 10DLC brand/campaign registration required | Existing registrations may not cover this use case |
+| Basemap tiles | OpenFreeMap: free, no key, no SLA. Alternatives: MapTiler/Stadia (paid tiers), or self-hosted Protomaps PMTiles (one file on object storage) | See DECISIONS.md D-009 |

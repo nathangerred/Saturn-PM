@@ -1,0 +1,65 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+/* Design tokens. Restrained palette: neutrals carry the UI; color is reserved
+   for weather severity and status. Brand colors are data-driven, not hardcoded. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --border: #e2e5ea;
+  --text: #14181f;
+  --muted: #5b6472;
+  --accent: #1f5fbf;
+  --ok: #1d7a46;
+  --warn: #a15c00;
+  --bad: #b42318;
+  --info: #2a6fdb;
+  --synthetic: #7a3fb0;
+  /* Weather severity scale */
+  --wx-warning: #c0262d;
+  --wx-watch: #d97a00;
+  --wx-advisory: #6b8fd6;
+  --wx-ice: #8a4fd1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1116;
+    --surface: #151a21;
+    --surface-2: #1b212a;
+    --border: #2a313c;
+    --text: #e6e9ee;
+    --muted: #97a0ad;
+    --accent: #6ea2f5;
+    --ok: #4cc38a;
+    --warn: #f0a83a;
+    --bad: #f97066;
+    --info: #79a9f7;
+    --synthetic: #b88ae6;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116; --surface: #151a21; --surface-2: #1b212a; --border: #2a313c; --text: #e6e9ee;
+  --muted: #97a0ad; --accent: #6ea2f5; --ok: #4cc38a; --warn: #f0a83a; --bad: #f97066; --info: #79a9f7; --synthetic: #b88ae6;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
+  --color-synthetic: var(--synthetic);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html, body { background: var(--bg); color: var(--text); }
+body { font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
+.tabular { font-variant-numeric: tabular-nums; }
