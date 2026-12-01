@@ -6,7 +6,8 @@ Status as of Nov 29, 2026.
 
 - [x] Requirements review, architecture, decision log
 - [x] Provider research (documented in DATA_SOURCES.md)
-- [ ] **Live verification of provider responses.** Blocked: this session's network allowed no weather hosts. Run `pnpm smoke:nws` and `pnpm fixtures:record` from a networked machine, or approve network access for the cloud environment.
+- [x] Live verification of NWS alerts (Dec 1, 2026)
+- [ ] Live verification of ECCC, WPC, NOHRSC, Census and StatCan sources
 
 ## Phase 1: Foundation (mostly done)
 
@@ -24,8 +25,8 @@ Status as of Nov 29, 2026.
 - [x] Ingestion run log and source health
 - [x] Deterministic storm consolidation with stable IDs, merge, split, lock
 - [x] Live alert map with layer toggles and freshness note
-- [ ] NWS zone and county shapefile loader (resolves geometry-less alerts)
-- [ ] Live verification against api.weather.gov
+- [ ] **NWS zone and county shapefile loader** (top priority: every live alert sampled was zone-based)
+- [x] Live verification against api.weather.gov
 - [ ] Freshness thresholds surfaced on storm records
 
 ## Phase 3: Forecast and Canadian coverage
@@ -56,11 +57,10 @@ Per the brief. UI work continues alongside every phase.
 
 ## Open questions for the product owner
 
-1. **Network access for development.** Approve network access for this cloud environment (from claude.ai on a computer) or run the smoke scripts yourself.
-2. **Hosting and cost.** Supabase Pro (the free tier pauses idle projects, which is unacceptable for monitoring), a worker host (Railway, Render or Fly, about $5 to $10/month), and Vercel Pro (Hobby is for non-commercial use) or a container host for the web app. Nothing has been created or billed.
-3. **Budget unit.** Is $300/$500 per storm, per brand, or per market?
-4. **Territory and dealer data.** What exists today, in what format, and do dealers carry multiple brands?
-5. **Market definition and DSP targeting.** Does Propellant Media (or the eventual DSP) target by ZIP, county, DMA or radius? DMAs require licensed data.
-6. **Named storms.** Is manual verification acceptable for MVP, with an optional paid news API later?
-7. **Accounts and recipients.** Pushover, Resend sending domain, NWS contact email, notification recipients.
-8. **Basemap.** Approve D-009 recommendation.
+1. **Hosting and cost.** Supabase Pro (the free tier pauses idle projects, which is unacceptable for monitoring), a worker host (Railway, Render or Fly, about $5 to $10/month), and Vercel Pro (Hobby is for non-commercial use) or a container host for the web app. Nothing has been created or billed.
+2. **Budget unit.** Is $300/$500 per storm, per brand, or per market?
+3. **Territory and dealer data.** What exists today, in what format, and do dealers carry multiple brands?
+4. **Market definition and DSP targeting.** Does Propellant Media (or the eventual DSP) target by ZIP, county, DMA or radius? DMAs require licensed data.
+5. **Named storms.** Is manual verification acceptable for MVP, with an optional paid news API later?
+6. **Accounts and recipients.** Pushover, Resend sending domain, NWS contact email, notification recipients.
+7. **Basemap.** Approve D-009 recommendation.

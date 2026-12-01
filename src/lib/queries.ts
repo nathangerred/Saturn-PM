@@ -36,7 +36,7 @@ export async function getStorm(id: string) {
     id: string; event_type: string; headline: string | null; area_desc: string | null; issuing_office: string | null;
     onset_at: Date | null; ends_at: Date | null; expires_at: Date | null; sent_at: Date | null; snow_min_in: string | null;
     snow_max_in: string | null; ice_max_in: string | null; certainty: string | null; is_active: boolean; geom_source: string;
-    source_url: string | null; provider_id: string; retrieved_at: Date; parse_notes: { accumulationMatches?: { kind: string; text: string }[] };
+    source_url: string | null; provider_id: string; retrieved_at: Date; parse_notes: { accumulationMatches?: { kind: string; text: string }[]; elevationDependent?: boolean; snowHighElevationMaxIn?: number | null; locationVaries?: boolean };
   }[]>`
     SELECT a.id, a.event_type, a.headline, a.area_desc, a.issuing_office, a.onset_at, a.ends_at, a.expires_at, a.sent_at,
       a.snow_min_in, a.snow_max_in, a.ice_max_in, a.certainty, a.is_active, a.geom_source, a.source_url, a.provider_id,

@@ -58,7 +58,9 @@ export default async function StormDetailPage({ params }: { params: Promise<{ id
                     {a.parse_notes?.accumulationMatches?.[0] && <div className="mt-0.5 max-w-80 text-xs text-muted" title="Sentence the amount was parsed from">“{a.parse_notes.accumulationMatches[0].text}”</div>}</td>
                   <td className={`${td} max-w-64 text-xs`}>{a.area_desc}</td>
                   <td className={td}>{a.issuing_office ?? "–"}</td>
-                  <td className={`${td} tabular`}>{fmtSnow(a.snow_min_in, a.snow_max_in)}</td>
+                  <td className={`${td} tabular`}>{fmtSnow(a.snow_min_in, a.snow_max_in)}
+                    {a.parse_notes?.elevationDependent && <div className="text-xs text-warn" title="Representative amount is the lowest elevation tier">Elevation-dependent; mountains up to {a.parse_notes.snowHighElevationMaxIn}{"\""}</div>}
+                    {a.parse_notes?.locationVaries && <div className="text-xs text-warn">Varies by location in this alert</div>}</td>
                   <td className={`${td} tabular`}>{a.ice_max_in ? `${Number(a.ice_max_in)}"` : "–"}</td>
                   <td className={td}>{a.certainty ?? "–"}</td>
                   <td className={`${td} tabular`}>{fmtTime(a.onset_at)}</td>

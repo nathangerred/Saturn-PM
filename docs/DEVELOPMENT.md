@@ -46,7 +46,7 @@ NWS_CONTACT_EMAIL=you@example.com pnpm smoke:nws        # validates live NWS res
 NWS_CONTACT_EMAIL=you@example.com pnpm fixtures:record  # saves timestamped real responses to tests/fixtures/recorded/
 ```
 
-Behind a corporate proxy, Node's built-in `fetch` ignores `HTTPS_PROXY` unless you set `NODE_USE_ENV_PROXY=1` (Node 22.21+/24).
+Behind a proxy (including Claude Code cloud sessions), Node's built-in `fetch` ignores `HTTPS_PROXY` unless you set `NODE_USE_ENV_PROXY=1` (Node 22.21+/24). In cloud sessions also set `NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`. After a container restart, start Postgres again (`pg_ctlcluster 16 main start`).
 
 ## Conventions
 

@@ -120,7 +120,7 @@ export function normalizeNwsFeature(raw: unknown): NormalizeResult {
       snowMinIn: acc.snowMinIn,
       snowMaxIn: acc.snowMaxIn,
       iceMaxIn: acc.iceMaxIn,
-      parseNotes: { accumulationMatches: acc.matches },
+      parseNotes: { accumulationMatches: acc.matches, elevationDependent: acc.elevationDependent, snowHighElevationMaxIn: acc.snowHighElevationMaxIn, locationVaries: acc.locationVaries },
       sourceUrl: parsed.data.id ?? null,
       contentHash,
     },

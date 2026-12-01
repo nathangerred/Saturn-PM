@@ -8,9 +8,10 @@ Monitors winter weather across the US and Canada, consolidates alerts into storm
 
 | Area | Status |
 |---|---|
-| NWS alert ingestion | Built and tested against synthetic fixtures and local PostGIS. **Not yet verified against the live API** (the dev sandbox had no network access to it). |
+| NWS alert ingestion | Built, tested, and **live-verified** against api.weather.gov (Dec 1, 2026) |
 | Storm consolidation | Built and tested (deterministic, stable IDs, merge/split/lock) |
 | Opportunity scoring engine | Built and unit-tested; not yet generating opportunities (needs territory data) |
+| NWS zone geometry | Not built yet. Live alerts are all zone-based, so real storms have no map shape until the zone loader lands. |
 | Dashboard | Rough functional draft: overview, map, storms, storm detail, system health |
 | Auth | Fail-closed; dev mode only until Supabase is connected |
 | ECCC, WPC, observations, named storms, notifications, exports | Not built. See [ROADMAP](docs/ROADMAP.md). |

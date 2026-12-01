@@ -6,21 +6,31 @@ Status key:
 - **Live-verified**: tested against the real provider. Nothing is in this state yet.
 - **Researched**: documented below, not built.
 
-> **Important limitation (Nov 29, 2026):** the development session that produced this code had no network access to any weather provider (api.weather.gov, weather.gc.ca, NOAA WPC, Census and the rest were all blocked by the sandbox egress policy). Every provider detail below comes from the providers' published documentation as known to the engineer, **not** from a live response. Each item marked "VERIFY" must be checked with `pnpm smoke:nws` (and equivalents) before the related MVP criterion is treated as complete.
+> **Update (Dec 1, 2026): NWS alerts are now live-verified.** Network access was granted. `pnpm smoke:nws` and a full worker run against api.weather.gov succeeded: 10/10 live winter alerts passed validation and normalization, 10 inserted, 0 rejected, 7 storms consolidated. Recorded responses are in `tests/fixtures/recorded/` and run in the unit suite. Findings are listed in section 1. ECCC, WPC and the other sources below are still unverified.
+>
+> **Original limitation (Nov 29, 2026):** the development session that produced this code had no network access to any weather provider (api.weather.gov, weather.gc.ca, NOAA WPC, Census and the rest were all blocked by the sandbox egress policy). Every provider detail below comes from the providers' published documentation as known to the engineer, **not** from a live response. Each item marked "VERIFY" must be checked with `pnpm smoke:nws` (and equivalents) before the related MVP criterion is treated as complete.
 
 ## 1. NWS API (United States): alerts
 
 | | |
 |---|---|
-| Status | Implemented, tested offline. **Not live-verified.** |
+| Status | Implemented and **live-verified** (Dec 1, 2026) |
 | Endpoint | `GET https://api.weather.gov/alerts/active?status=actual&event=<comma list>` |
 | Format | GeoJSON (`application/geo+json`), CAP-derived properties |
 | Auth | None. A `User-Agent` identifying the app and a contact is required (`NWS_USER_AGENT_APP`, `NWS_CONTACT_EMAIL`). |
 | Licence | US Government work, public domain |
 | Rate limit | Not published as a number. NWS asks for "reasonable" use and returns 429/503 when exceeded. Every 30 minutes is far below any plausible limit. |
-| Caching | Responses carry `Cache-Control`/`ETag`/`Last-Modified`; the client sends conditional requests and handles 304. VERIFY which headers are actually returned. |
+| Caching | Verified: weak `ETag` (`W/"..."`), no `Last-Modified`, `Cache-Control: public, max-age=5`. The client sends `If-None-Match` and handles 304. |
 
 Fields captured: `id`, `event`, `messageType` (Alert/Update/Cancel), `status`, `headline`, `description`, `instruction`, `senderName`, `sent`, `effective`, `onset`, `expires`, `ends`, `severity`, `urgency`, `certainty`, `areaDesc`, `geocode.UGC`, `geocode.SAME`, `references[]`, `parameters.VTEC`, `parameters.NWSheadline`, geometry, plus our retrieval timestamp and a raw payload copy.
+
+Live findings (Dec 1, 2026 sample of 10 alerts, mostly western mountains and Alaska):
+
+- **0 of 10 alerts had a polygon.** All were zone-based, so the NWS zone shapefile loader is a prerequisite for showing real alerts on the map. Until it exists, real storms appear in lists without geometry.
+- Snow amounts were found in all alert texts. Two wording patterns needed parser changes: "around 1 to 3 inches", and **elevation tiers** ("14 to 20 inches above 9000 feet; ... up to 4 inches above 7000 feet"). The representative amount is now the unqualified or lowest-elevation tier; the mountain maximum is kept separately and flagged.
+- Some alerts give **different amounts per place** ("For Portage, 10 to 15 inches"). These are flagged `locationVaries`; the stated maximum is not a market-level amount. Market-level amounts should come from gridpoint sampling (section 2).
+- `/alerts/types` (verified) no longer lists Blizzard Watch, Lake Effect Snow Watch/Advisory, Freezing Rain Advisory or any Wind Chill product. Those names stay in the map only for archived data.
+- Node's built-in `fetch` ignores `HTTPS_PROXY`. In proxied environments set `NODE_USE_ENV_PROXY=1` (and `NODE_EXTRA_CA_CERTS` if the proxy re-signs TLS).
 
 Known behaviors the code handles:
 
