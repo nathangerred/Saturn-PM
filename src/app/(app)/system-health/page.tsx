@@ -3,7 +3,7 @@ import { getCurrentUser, hasRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { fmtRelative, fmtTime } from "@/lib/format";
 import { IMPLEMENTED_PROVIDERS as IMPLEMENTED, getSourceHealth, type SourceState } from "@/lib/ingestion/health";
-import { getRecentRuns } from "@/lib/queries";
+import { getRecentRuns, getReferenceGeography, getUnresolvedAlertCount } from "@/lib/queries";
 import { MANUAL_JOBS } from "@/lib/jobs";
 import { RunButton } from "./run-button";
 
@@ -27,7 +27,8 @@ const RUN_LABEL: Record<string, string> = {
 
 export default async function SystemHealthPage() {
   const [health, user] = await Promise.all([getSourceHealth(sql()), getCurrentUser()]);
-  const runs = await getRecentRuns("nws_alerts");
+  const [runs, geo, unresolved] = await Promise.all([getRecentRuns("nws_alerts"), getReferenceGeography(), getUnresolvedAlertCount()]);
+  const nwsZones = geo.find((g) => g.kind === "nws_forecast_zone");
   const isAdmin = hasRole(user, "admin");
   return (
     <div className="space-y-4">
@@ -86,6 +87,25 @@ export default async function SystemHealthPage() {
             </tbody>
           </table>
         </div>
+      </Card>
+      <Card>
+        <CardHeader title="Reference geography" meta="needed to map zone-based alerts" />
+        {!nwsZones && <div className="border-b border-border px-4 py-2 text-xs text-bad">NWS zones are not loaded. Most alerts will have no map geometry. Run <code>pnpm geo:nws-zones</code>.</div>}
+        {unresolved > 0 && <div className="border-b border-border px-4 py-2 text-xs text-warn">{unresolved} active alert(s) reference zones not in the loaded boundary set.</div>}
+        <table className="w-full text-[13px]">
+          <thead className="border-b border-border"><tr>{["Dataset", "Codes", "Source", "Loaded"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-border">
+            {geo.length === 0 && <tr><td className={`${td} text-muted`} colSpan={4}>No boundaries loaded.</td></tr>}
+            {geo.map((g) => (
+              <tr key={g.kind}>
+                <td className={td}>{g.kind.replace(/_/g, " ")}</td>
+                <td className={`${td} tabular`}>{g.codes.toLocaleString()}</td>
+                <td className={td}>{g.source}</td>
+                <td className={`${td} tabular`}>{fmtTime(g.loaded_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </Card>
       <Card>
         <CardHeader title="Notification providers" />

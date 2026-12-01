@@ -11,7 +11,7 @@ Monitors winter weather across the US and Canada, consolidates alerts into storm
 | NWS alert ingestion | Built, tested, and **live-verified** against api.weather.gov (Dec 1, 2026) |
 | Storm consolidation | Built and tested (deterministic, stable IDs, merge/split/lock) |
 | Opportunity scoring engine | Built and unit-tested; not yet generating opportunities (needs territory data) |
-| NWS zone geometry | Not built yet. Live alerts are all zone-based, so real storms have no map shape until the zone loader lands. |
+| NWS zone geometry | Built and live-verified: 4,080 forecast zones and 3,269 county zones from NWS, MD5-checked |
 | Dashboard | Rough functional draft: overview, map, storms, storm detail, system health |
 | Auth | Fail-closed; dev mode only until Supabase is connected |
 | ECCC, WPC, observations, named storms, notifications, exports | Not built. See [ROADMAP](docs/ROADMAP.md). |
@@ -23,7 +23,7 @@ See [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 ```bash
 pnpm install && cp .env.example .env.local
 set -a; . ./.env.local; set +a
-pnpm db:migrate && ALLOW_SYNTHETIC_DATA=true pnpm db:seed
+pnpm db:migrate && pnpm geo:nws-zones && ALLOW_SYNTHETIC_DATA=true pnpm db:seed
 pnpm dev & pnpm worker
 ```
 

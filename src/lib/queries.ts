@@ -136,3 +136,14 @@ export async function getDealers() {
       (SELECT string_agg(b.name, ' / ' ORDER BY b.name) FROM dealer_brands db JOIN brands b ON b.id = db.brand_id WHERE db.dealer_id = d.id) AS brands
     FROM dealers d WHERE ${showSynthetic()} OR NOT d.is_synthetic ORDER BY d.name`;
 }
+
+export async function getReferenceGeography() {
+  return sql()<{ kind: string; codes: number; source: string; loaded_at: Date }[]>`
+    SELECT kind, COUNT(*)::int AS codes, MIN(source) AS source, MAX(loaded_at) AS loaded_at
+    FROM geographic_boundaries GROUP BY kind ORDER BY kind`;
+}
+
+export async function getUnresolvedAlertCount() {
+  const [r] = await sql()<{ n: number }[]>`SELECT COUNT(*)::int n FROM weather_alerts WHERE is_active AND geom IS NULL AND (${showSynthetic()} OR NOT is_synthetic)`;
+  return r.n;
+}

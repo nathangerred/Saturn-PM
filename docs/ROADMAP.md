@@ -25,7 +25,7 @@ Status as of Nov 29, 2026.
 - [x] Ingestion run log and source health
 - [x] Deterministic storm consolidation with stable IDs, merge, split, lock
 - [x] Live alert map with layer toggles and freshness note
-- [ ] **NWS zone and county shapefile loader** (top priority: every live alert sampled was zone-based)
+- [x] NWS zone and county shapefile loader (MD5-verified, live data loaded)
 - [x] Live verification against api.weather.gov
 - [ ] Freshness thresholds surfaced on storm records
 

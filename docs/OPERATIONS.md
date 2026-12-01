@@ -13,7 +13,7 @@
 | NWS "Provider unavailable" | Network error, timeout, 5xx or 429 after 4 attempts | Usually transient. Data already stored stays active. If it persists past the failure threshold, check egress, DNS, NWS status. |
 | "Unsupported format" | Response was not JSON or the envelope changed | Inspect the raw payload (`raw_payloads`) linked from the run; update `schema.ts`. |
 | Many rejected features | Provider changed a field shape | Run errors list the first rejection reasons. |
-| Alert shows "unresolved" geometry | Zone shapefiles not loaded or outdated | Load/refresh NWS zones (Phase 2 loader). |
+| Alert shows "unresolved" geometry | Zone shapefiles not loaded, or NWS published a new zone version | System Health shows a reference geography warning. Update the manifest in `src/lib/geo/nws-zones.ts` if needed, then run `pnpm geo:nws-zones`. |
 | Stale but no failures | Worker not running | Check the worker host; on restart it ingests immediately. |
 
 Manual run: System Health, "Run now" (admins only). Failed jobs retry three times with exponential backoff, then go to the `dead.letter` queue, which logs them.

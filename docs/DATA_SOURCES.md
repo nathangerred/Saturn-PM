@@ -46,7 +46,8 @@ Snow and ice amounts are extracted from alert text by a deliberately conservativ
 
 ## 2. NWS API: zones, points, gridpoints (researched)
 
-- `/zones/{type}/{zoneId}` returns zone geometry one at a time. For bulk loading, the NWS GIS shapefiles are the better source: Public Forecast Zones (`z_*`), Counties (`c_*`) and Fire Zones, published at `https://www.weather.gov/gis/` with dated versions. Plan: a one-off loader into `geographic_boundaries`, refreshed when NWS publishes a new version. VERIFY current file names.
+- **Zone and county boundaries: implemented and live-verified (Dec 1, 2026).** Source: NWS GIS shapefiles at `https://www.weather.gov/gis/PublicZones` and `/gis/Counties`. Current versions `z_16ap26` (4,157 rows, 4,080 zone codes) and `c_16ap26` (3,352 rows, 3,269 county codes), both valid from April 16, 2026. Loaded with `pnpm geo:nws-zones`, which checks the MD5 that NWS publishes, reprojects NAD83 to WGS84, unions multi-part rows per UGC code, and removes codes retired by a new version. NWS updates these roughly yearly: when the page lists a new file, update `NWS_BOUNDARY_DATASETS` in `src/lib/geo/nws-zones.ts` with the new name and MD5. After loading, all 10 sampled live alerts resolved to geometry. Fire zones and marine zones are not loaded (not relevant to snow equipment).
+- `/zones/{type}/{zoneId}` returns zone geometry one at a time; not used for bulk loading.
 - `/points/{lat},{lon}` maps a location to its forecast office and grid cell.
 - `/gridpoints/{wfo}/{x},{y}` returns raw NDFD forecast layers including `snowfallAmount` and `iceAccumulation` as time series (unit given per layer, typically `wmoUnit:mm`). **This is the recommended first snowfall/ice forecast source**: sample the grid at each market centroid and dealer location. It uses the API we already integrate, needs no raster processing, and gives quantitative amounts with valid periods.
 
