@@ -8,6 +8,7 @@ export interface MapData {
   alerts: GeoJSON.FeatureCollection;
   storms: GeoJSON.FeatureCollection;
   dealers: GeoJSON.FeatureCollection;
+  signals?: GeoJSON.FeatureCollection;
   generatedAt: string;
 }
 
@@ -25,6 +26,7 @@ const LAYERS = [
   { key: "watches", label: "Watches", color: "var(--wx-watch)", available: true },
   { key: "advisories", label: "Advisories", color: "var(--wx-advisory)", available: true },
   { key: "storms", label: "Storm footprints", color: "#1d2733", available: true },
+  { key: "signals", label: "Early signals (NWS outlooks)", color: "#7a3fb0", available: true },
   { key: "dealers", label: "Dealers", color: "#0f766e", available: true },
   { key: "snow", label: "Forecast snowfall", color: "#94a3b8", available: false, note: "Phase 3: WPC" },
   { key: "ice", label: "Forecast ice", color: "#94a3b8", available: false, note: "Phase 3: WPC" },
@@ -43,7 +45,7 @@ export function StormMap({ data, height = 460, focusStormId, onSelectStorm }: {
   const [ready, setReady] = useState(false);
   const [basemapError, setBasemapError] = useState(false);
   const [visible, setVisible] = useState<Record<LayerKey, boolean>>({
-    warnings: true, watches: true, advisories: true, storms: true, dealers: true, snow: false, ice: false, territories: false, markets: false,
+    warnings: true, watches: true, advisories: true, storms: true, signals: true, dealers: true, snow: false, ice: false, territories: false, markets: false,
   });
 
   useEffect(() => {
@@ -63,6 +65,9 @@ export function StormMap({ data, height = 460, focusStormId, onSelectStorm }: {
       m.addSource("alerts", { type: "geojson", data: data.alerts });
       m.addSource("storms", { type: "geojson", data: data.storms });
       m.addSource("dealers", { type: "geojson", data: data.dealers });
+      m.addSource("signals", { type: "geojson", data: data.signals ?? { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "signals-fill", type: "fill", source: "signals", paint: { "fill-color": "#7a3fb0", "fill-opacity": 0.08 } });
+      m.addLayer({ id: "signals-line", type: "line", source: "signals", paint: { "line-color": "#7a3fb0", "line-width": 1.2, "line-dasharray": [1, 1.5] } });
       const css = getComputedStyle(document.documentElement);
       const c = (v: string) => css.getPropertyValue(v).trim() || "#888";
       const colorExpr = ["match", ["get", "level"], "warning", c("--wx-warning"), "watch", c("--wx-watch"), c("--wx-advisory")] as unknown as string;
@@ -79,6 +84,10 @@ export function StormMap({ data, height = 460, focusStormId, onSelectStorm }: {
 
       const popup = (lngLat: maplibregl.LngLatLike, html: string) => new maplibregl.Popup({ maxWidth: "300px" }).setLngLat(lngLat).setHTML(html).addTo(m);
       const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+      m.on("click", "signals-fill", (e) => {
+        const p = e.features?.[0]?.properties ?? {};
+        popup(e.lngLat, `<div style="font:12px system-ui"><b>Early signal: ${esc(p.hazard).replace(/_/g, " ")}</b> (${esc(p.days)})<br/>NWS ${esc(String(p.office ?? "").replace(/^K/, ""))} outlook<br/><i>“${esc(p.excerpt)}”</i></div>`);
+      });
       m.on("click", "dealers", (e) => {
         const p = e.features?.[0]?.properties ?? {};
         popup(e.lngLat, `<div style="font:12px system-ui"><b>${esc(p.name)}</b>${p.synthetic ? ' <span style="color:#7a3fb0">[SYNTHETIC]</span>' : ""}<br/>${esc(p.city)}<br/>Brands: ${esc(p.brands ?? "none recorded")}</div>`);
@@ -106,6 +115,7 @@ export function StormMap({ data, height = 460, focusStormId, onSelectStorm }: {
     (m.getSource("alerts") as GeoJSONSource).setData(data.alerts);
     (m.getSource("storms") as GeoJSONSource).setData(data.storms);
     (m.getSource("dealers") as GeoJSONSource).setData(data.dealers);
+    (m.getSource("signals") as GeoJSONSource).setData(data.signals ?? { type: "FeatureCollection", features: [] });
   }, [data, ready]);
 
   useEffect(() => {
@@ -116,6 +126,7 @@ export function StormMap({ data, height = 460, focusStormId, onSelectStorm }: {
     }
     m.setLayoutProperty("storms-line", "visibility", visible.storms ? "visible" : "none");
     m.setLayoutProperty("dealers", "visibility", visible.dealers ? "visible" : "none");
+    for (const l of ["signals-fill", "signals-line"]) m.setLayoutProperty(l, "visibility", visible.signals ? "visible" : "none");
   }, [visible, ready]);
 
   useEffect(() => {

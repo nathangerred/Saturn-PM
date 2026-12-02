@@ -2,6 +2,9 @@ import type { Sql } from "postgres";
 import { log } from "../log";
 import { COMMERCIAL_CATEGORIES } from "../weather/event-types";
 import { clusterAlerts, seasonYear, stormCode, stormLifecycle, vtecEventKey } from "./cluster";
+import { impactTier, TIER_RANK, type ImpactTier } from "./impact";
+import { emitEvent } from "../events";
+import { matchSightingsToStorms } from "../named-storms/watcher";
 
 const LOCK_KEY = 7_210_100;
 
@@ -11,7 +14,14 @@ export interface ConsolidateOptions { sql: Sql; adjacencyKm?: number; correlatio
  * Re-cluster active commercial alerts into storms and refresh storm aggregates.
  * Runs after any alert ingestion that changed records. Idempotent.
  */
-export async function consolidateStorms({ sql, adjacencyKm = 100, correlationId, now = new Date() }: ConsolidateOptions) {
+export async function consolidateStorms(opts: ConsolidateOptions) {
+  const result = await consolidateInTx(opts);
+  // Newly created or regrouped storms may now match a name the Weather Channel already announced.
+  if (!("skipped" in result)) await matchSightingsToStorms(opts.sql, opts.correlationId, process.env.APP_BASE_URL ?? "", opts.now ?? new Date());
+  return result;
+}
+
+async function consolidateInTx({ sql, adjacencyKm = 100, correlationId, now = new Date() }: ConsolidateOptions) {
   const categories = [...COMMERCIAL_CATEGORIES];
   return sql.begin(async (tx) => {
     const [{ locked }] = await tx<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${LOCK_KEY}) AS locked`;
@@ -38,13 +48,43 @@ export async function consolidateStorms({ sql, adjacencyKm = 100, correlationId,
     const storms = await tx<{ id: string; created_at: Date; manual_lock: boolean }[]>`
       SELECT id, created_at, manual_lock FROM storms WHERE merged_into IS NULL AND lifecycle_status <> 'archived'`;
 
+    // Continuity: NWS issues updates as NEW alerts with new ids. An unassigned alert inherits
+    // the storm of the alert it updates (references / superseded_by), or of any alert sharing
+    // its VTEC event number, so a storm keeps its id for its whole life.
+    const unassigned = alerts.filter((a) => !a.storm_id).map((a) => a.id);
+    const inherited = new Map<string, string>();
+    if (unassigned.length) {
+      const byRef = await tx<{ id: string; storm_id: string }[]>`
+        SELECT DISTINCT ON (a.id) a.id, sa2.storm_id
+        FROM weather_alerts a
+        JOIN weather_alerts p ON p.provider_id = a.provider_id
+          AND (p.provider_alert_id = ANY(a.references_ids) OR p.superseded_by = a.id)
+        JOIN storm_alerts sa2 ON sa2.alert_id = p.id AND sa2.detached_at IS NULL
+        JOIN storms s2 ON s2.id = sa2.storm_id AND s2.merged_into IS NULL AND s2.lifecycle_status <> 'archived'
+        WHERE a.id = ANY(${unassigned}::uuid[])
+        ORDER BY a.id, p.sent_at DESC NULLS LAST`;
+      byRef.forEach((r) => inherited.set(r.id, r.storm_id));
+      const vtecOwners = await tx<{ vtec: string[]; storm_id: string }[]>`
+        SELECT a.vtec, sa.storm_id FROM weather_alerts a
+        JOIN storm_alerts sa ON sa.alert_id = a.id AND sa.detached_at IS NULL
+        JOIN storms s ON s.id = sa.storm_id AND s.merged_into IS NULL AND s.lifecycle_status <> 'archived'
+        WHERE a.retrieved_at > now() - interval '21 days'`;
+      const keyOwner = new Map<string, string>();
+      for (const v of vtecOwners) for (const k of v.vtec.map(vtecEventKey)) if (k && !keyOwner.has(k)) keyOwner.set(k, v.storm_id);
+      for (const a of alerts) {
+        if (a.storm_id || inherited.has(a.id)) continue;
+        const owner = a.vtec.map(vtecEventKey).map((k) => (k ? keyOwner.get(k) : undefined)).find(Boolean);
+        if (owner) inherited.set(a.id, owner);
+      }
+    }
+
     // Synthetic and live alerts are clustered separately and never share a storm.
     const result = { created: 0, merged: 0, split: 0, reassigned: 0 };
     for (const synthetic of [false, true]) {
       const group = alerts.filter((a) => a.is_synthetic === synthetic);
       if (!group.length) continue;
       const res = clusterAlerts(
-        group.map((a) => ({ id: a.id, start: a.start.getTime(), end: a.end.getTime(), stormId: a.storm_id,
+        group.map((a) => ({ id: a.id, start: a.start.getTime(), end: a.end.getTime(), stormId: a.storm_id ?? inherited.get(a.id) ?? null,
           vtecKeys: a.vtec.map(vtecEventKey).filter((k): k is string => !!k) })),
         storms.map((s) => ({ id: s.id, createdAt: s.created_at.getTime(), locked: s.manual_lock })),
         isNear,
@@ -92,6 +132,11 @@ export async function consolidateStorms({ sql, adjacencyKm = 100, correlationId,
           ARRAY_AGG(DISTINCT a.country_code) AS countries
         FROM storm_alerts sa JOIN weather_alerts a ON a.id = sa.alert_id
         WHERE sa.detached_at IS NULL
+          -- Current forecast only: use active alerts while any exist, so a downgrade lowers the
+          -- storm's amounts. Once every alert has ended, keep the last known picture.
+          AND (a.is_active OR NOT EXISTS (
+            SELECT 1 FROM storm_alerts x JOIN weather_alerts y ON y.id = x.alert_id
+            WHERE x.storm_id = sa.storm_id AND x.detached_at IS NULL AND y.is_active))
         GROUP BY sa.storm_id
       ) agg
       WHERE s.id = agg.storm_id AND s.merged_into IS NULL`;
@@ -115,6 +160,34 @@ export async function consolidateStorms({ sql, adjacencyKm = 100, correlationId,
       if (!s.starts_at || !s.ends_at) continue;
       const lc = stormLifecycle(s.starts_at.getTime(), s.ends_at.getTime(), now.getTime(), s.only_watches);
       await tx`UPDATE storms SET lifecycle_status = ${lc} WHERE id = ${s.id} AND lifecycle_status <> ${lc}`;
+    }
+
+    // Impact tiers, with an event when a storm first reaches significant or major.
+    const tiers = await tx<{ id: string; code: string; verified_name: string | null; impact_tier: ImpactTier | null; max_snow_in: string | null;
+      max_ice_in: string | null; events: string[]; regions: string[]; is_synthetic: boolean; starts_at: Date | null }[]>`
+      SELECT s.id, s.code, s.verified_name, s.impact_tier, s.max_snow_in, s.max_ice_in, s.regions, s.is_synthetic, s.starts_at,
+        ARRAY_AGG(DISTINCT a.event_type) AS events
+      FROM storms s JOIN storm_alerts sa ON sa.storm_id = s.id AND sa.detached_at IS NULL
+      JOIN weather_alerts a ON a.id = sa.alert_id AND a.is_active
+      WHERE s.merged_into IS NULL AND s.lifecycle_status <> 'archived'
+      GROUP BY s.id`;
+    for (const s of tiers) {
+      const t = impactTier({ maxSnowIn: s.max_snow_in == null ? null : Number(s.max_snow_in), maxIceIn: s.max_ice_in == null ? null : Number(s.max_ice_in), events: s.events });
+      if (t.tier === s.impact_tier) continue;
+      await tx`UPDATE storms SET impact_tier = ${t.tier}, impact_reasons = ${t.reasons}, updated_at = now() WHERE id = ${s.id}`;
+      const prev = s.impact_tier ? TIER_RANK[s.impact_tier] : 0;
+      if (TIER_RANK[t.tier] > prev && t.tier !== "minor") {
+        const label = s.verified_name ? `Winter Storm ${s.verified_name}` : s.code;
+        await emitEvent(tx as unknown as Sql, {
+          fingerprint: `storm_tier:${s.id}:${t.tier}`,
+          type: t.tier === "major" ? "major_storm" : "storm_upgraded",
+          priority: t.tier === "major" ? "high" : "normal",
+          title: `${t.tier === "major" ? "Major" : "Significant"} storm: ${label} (${s.regions.join(", ")})`,
+          body: t.reasons.join("; "),
+          url: `${process.env.APP_BASE_URL ?? ""}/storms/${s.id}`,
+          stormId: s.id, isSynthetic: s.is_synthetic,
+        });
+      }
     }
     log.info({ correlationId, ...result }, "Storm consolidation complete");
     return result;

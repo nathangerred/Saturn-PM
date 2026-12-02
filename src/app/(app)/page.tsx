@@ -3,12 +3,17 @@ import { OverviewMapPanel, type StormListItem } from "@/components/overview-map-
 import { Badge, Card, CardHeader, Empty, Kpi, th } from "@/components/ui";
 import { fmtRelative, fmtUsd } from "@/lib/format";
 import { IMPLEMENTED_PROVIDERS } from "@/lib/ingestion/health";
-import { getActiveStorms, getMapLayers, getOverviewKpis, getRecentActivity } from "@/lib/queries";
+import { getActiveStorms, getEarlySignals, getMapLayers, getNamedStormSightings, getOverviewKpis, getRecentActivity } from "@/lib/queries";
+import { EarlyWarningPanel } from "@/components/early-warning";
 
 export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
-  const [kpis, storms, map, activity] = await Promise.all([getOverviewKpis(), getActiveStorms(), getMapLayers(), getRecentActivity()]);
+  const [kpis, storms, map, activity, sightings, signals] = await Promise.all([
+    getOverviewKpis(), getActiveStorms(), getMapLayers(), getRecentActivity(10), getNamedStormSightings(6), getEarlySignals(12),
+  ]);
+  const majors = storms.filter((s) => s.impact_tier === "major" || s.impact_tier === "significant");
+  const namedHealth = kpis.health.find((h) => h.id === "named_storms");
   const enabled = kpis.health.filter((h) => h.enabled && IMPLEMENTED_PROVIDERS.has(h.id));
   const healthy = enabled.filter((h) => h.state === "healthy").length;
   const nws = kpis.health.find((h) => h.id === "nws_alerts");
@@ -16,7 +21,7 @@ export default async function OverviewPage() {
     id: s.id, code: s.code, name: s.verified_name, status: s.lifecycle_status, regions: s.regions,
     startsAt: s.starts_at?.toISOString() ?? null, endsAt: s.ends_at?.toISOString() ?? null, snowMax: s.max_snow_in,
     iceMax: s.max_ice_in, updatedAt: s.updated_at.toISOString(), synthetic: s.is_synthetic, alertCount: s.alert_count,
-    topEvent: s.top_event, hasFootprint: s.has_footprint,
+    topEvent: s.top_event, hasFootprint: s.has_footprint, tier: s.impact_tier,
   }));
 
   return (
@@ -27,13 +32,15 @@ export default async function OverviewPage() {
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi label="Active storms" value={kpis.active_storms} sub={`${kpis.active_alerts} active alerts${kpis.unresolved_geom ? `, ${kpis.unresolved_geom} without geometry` : ""}`} />
+        <Kpi label="Active storms" value={kpis.active_storms} sub={`${majors.filter((m) => m.impact_tier === "major").length} major · ${sightings.filter((n) => n.status === "confirmed").length} named · ${kpis.active_alerts} alerts`} />
         <Kpi label="High-priority opportunities" value="–" sub="Opportunity engine: Phase 4" />
         <Kpi label="Pending approvals" value="–" sub="Approval workflow: Phase 4" />
         <Kpi label="Proposed media spend" value={fmtUsd(0)} sub={<>Recommended (unapproved) · Approved {fmtUsd(0)}</>} />
         <Kpi label="Data sources" value={`${healthy}/${enabled.length}`} tone={healthy === enabled.length ? "ok" : "warn"}
           sub={<Link href="/system-health" className="text-accent">{nws?.lastSuccessAt ? `NWS updated ${fmtRelative(nws.lastSuccessAt)}` : "NWS: no successful retrieval yet"}</Link>} />
       </div>
+
+      <EarlyWarningPanel sightings={sightings} signals={signals} majors={majors} namedHealthy={namedHealth?.state === "healthy"} />
 
       <OverviewMapPanel map={map} storms={list} nwsHealthy={nws?.state === "healthy"} />
 

@@ -89,4 +89,21 @@ describe("scoreOpportunity", () => {
   it("non-snow categories fail the evidence gate", () => {
     expect(s({ eventCategory: "extreme_cold" }).gates.find((g) => g.name === "weather_evidence")!.pass).toBe(false);
   });
+
+  it("a named storm in territory counts even below snowfall thresholds, and is labelled", () => {
+    const r = s({ forecastSnowMaxIn: 3, level: "advisory", certainty: "Possible", namedStorm: "Fern" });
+    expect(r.gates.find((g) => g.name === "weather_evidence")!.pass).toBe(true);
+    expect(r.classification).toBe("standard");
+    expect(r.recommendedBudgetCents).toBe(30_000);
+    expect(r.triggers).toEqual(["named_storm"]);
+  });
+  it("named storms still respect other gates (excluded territory, stale data)", () => {
+    expect(s({ namedStorm: "Fern", territory: { status: "excluded", dealersInside: 0, dealersNearby: 0 } }).recommendedBudgetCents).toBe(0);
+    expect(s({ namedStorm: "Fern", dataAgeMinutes: 999 }).recommendedBudgetCents).toBe(0);
+  });
+  it("distinguishes snowfall triggers from named-storm triggers", () => {
+    expect(s({ forecastSnowMaxIn: 10 }).triggers).toEqual(["major_snow"]);
+    expect(s({ forecastSnowMaxIn: 5 }).triggers).toEqual(["significant_snow"]);
+    expect(s({ forecastSnowMaxIn: 10, namedStorm: "Fern" }).triggers).toEqual(["named_storm", "major_snow"]);
+  });
 });

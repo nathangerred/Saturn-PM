@@ -12,7 +12,7 @@ async function client() {
   return boss;
 }
 
-export const MANUAL_JOBS = { nws_alerts: "ingest.nws_alerts" } as const;
+export const MANUAL_JOBS = { nws_alerts: "ingest.nws_alerts", named_storms: "watch.named_storms", nws_hwo: "ingest.nws_hwo" } as const;
 
 export async function enqueueManual(providerId: keyof typeof MANUAL_JOBS) {
   const b = await client();

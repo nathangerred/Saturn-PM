@@ -10,6 +10,7 @@ export interface StormRow {
   id: string; code: string; verified_name: string | null; lifecycle_status: string; regions: string[];
   countries: string[]; starts_at: Date | null; ends_at: Date | null; max_snow_in: string | null; max_ice_in: string | null;
   updated_at: Date; is_synthetic: boolean; alert_count: number; top_event: string | null; has_footprint: boolean;
+  impact_tier: "minor" | "significant" | "major" | null; impact_reasons: string[];
 }
 
 export async function getActiveStorms(): Promise<StormRow[]> {
@@ -17,19 +18,24 @@ export async function getActiveStorms(): Promise<StormRow[]> {
   return sql()<StormRow[]>`
     SELECT s.id, s.code, s.verified_name, s.lifecycle_status, s.regions, s.countries, s.starts_at, s.ends_at,
       s.max_snow_in, s.max_ice_in, s.updated_at, s.is_synthetic, s.footprint IS NOT NULL AS has_footprint,
+      s.impact_tier, s.impact_reasons,
       COUNT(sa.alert_id)::int AS alert_count,
       (ARRAY_AGG(a.event_type ORDER BY CASE WHEN a.event_type ILIKE '%warning%' THEN 0 WHEN a.event_type ILIKE '%watch%' THEN 1 ELSE 2 END))[1] AS top_event
     FROM storms s
     LEFT JOIN storm_alerts sa ON sa.storm_id = s.id AND sa.detached_at IS NULL
     LEFT JOIN weather_alerts a ON a.id = sa.alert_id
     WHERE s.merged_into IS NULL AND s.lifecycle_status NOT IN ('archived') AND (${syn} OR NOT s.is_synthetic)
-    GROUP BY s.id ORDER BY s.starts_at NULLS LAST, s.code`;
+    GROUP BY s.id
+    ORDER BY (s.verified_name IS NOT NULL) DESC, CASE s.impact_tier WHEN 'major' THEN 0 WHEN 'significant' THEN 1 ELSE 2 END,
+      s.starts_at NULLS LAST, s.code`;
 }
 
 export async function getStorm(id: string) {
   const syn = showSynthetic();
-  const [storm] = await sql()<(StormRow & { season: number; manual_lock: boolean; created_at: Date })[]>`
-    SELECT s.*, s.footprint IS NOT NULL AS has_footprint, 0 AS alert_count, NULL AS top_event
+  const [storm] = await sql()<(StormRow & { season: number; manual_lock: boolean; created_at: Date; name_source_url: string | null; name_source: string | null })[]>`
+    SELECT s.*, s.footprint IS NOT NULL AS has_footprint, 0 AS alert_count, NULL AS top_event,
+      (SELECT v.source_url FROM storm_name_verifications v WHERE v.storm_id = s.id AND v.status = 'verified' ORDER BY v.verified_at DESC LIMIT 1) AS name_source_url,
+      (SELECT v.source FROM storm_name_verifications v WHERE v.storm_id = s.id AND v.status = 'verified' ORDER BY v.verified_at DESC LIMIT 1) AS name_source
     FROM storms s WHERE s.id = ${id} AND (${syn} OR NOT s.is_synthetic)`;
   if (!storm) return null;
   const alerts = await sql()<{
@@ -103,6 +109,13 @@ export async function getMapLayers(stormId?: string) {
     FROM weather_alerts a LEFT JOIN storm_alerts sa ON sa.alert_id = a.id AND sa.detached_at IS NULL
     WHERE a.is_active AND a.geom IS NOT NULL AND (${syn} OR NOT a.is_synthetic)
       AND (${stormId ?? null}::uuid IS NULL OR sa.storm_id = ${stormId ?? null}::uuid)`;
+  const [signals] = await sql()<{ fc: GeoJSON.FeatureCollection }[]>`
+    SELECT json_build_object('type','FeatureCollection','features', COALESCE(json_agg(json_build_object(
+      'type','Feature','id', e.id,
+      'geometry', ST_AsGeoJSON(ST_SimplifyPreserveTopology(e.geom, 0.01), 4)::json,
+      'properties', json_build_object('id', e.id, 'office', e.office, 'hazard', e.hazard, 'days', e.valid_days,
+        'excerpt', e.excerpt, 'issued', e.issued_at))), '[]'::json)) AS fc
+    FROM early_signals e WHERE e.is_active AND e.geom IS NOT NULL AND ${stormId ?? null}::uuid IS NULL`;
   const [storms] = await sql()<{ fc: GeoJSON.FeatureCollection }[]>`
     SELECT json_build_object('type','FeatureCollection','features', COALESCE(json_agg(json_build_object(
       'type','Feature','id', s.id,
@@ -116,7 +129,7 @@ export async function getMapLayers(stormId?: string) {
       'properties', json_build_object('id', d.id, 'name', d.name, 'city', d.city, 'synthetic', d.is_synthetic,
         'brands', (SELECT string_agg(b.name, ' / ' ORDER BY b.name) FROM dealer_brands db JOIN brands b ON b.id = db.brand_id WHERE db.dealer_id = d.id)))), '[]'::json)) AS fc
     FROM dealers d WHERE d.active AND d.location IS NOT NULL AND (${syn} OR NOT d.is_synthetic)`;
-  return { alerts: alerts.fc, storms: storms.fc, dealers: dealers.fc, generatedAt: new Date().toISOString() };
+  return { alerts: alerts.fc, storms: storms.fc, dealers: dealers.fc, signals: signals.fc, generatedAt: new Date().toISOString() };
 }
 
 export async function getBrands() {
@@ -146,4 +159,43 @@ export async function getReferenceGeography() {
 export async function getUnresolvedAlertCount() {
   const [r] = await sql()<{ n: number }[]>`SELECT COUNT(*)::int n FROM weather_alerts WHERE is_active AND geom IS NULL AND (${showSynthetic()} OR NOT is_synthetic)`;
   return r.n;
+}
+
+export interface SightingRow {
+  id: string; name: string; status: "candidate" | "confirmed" | "rejected"; confirmation_reason: string | null;
+  regions: string[]; region_terms: string[]; twc_headline_count: number; other_headline_count: number;
+  first_published_at: Date | null; last_seen_at: Date; confirmed_at: Date | null;
+  articles: { title: string; url: string; publishedAt: string | null; isTwc: boolean }[];
+  storms: { id: string; code: string }[];
+}
+
+export async function getNamedStormSightings(limit = 10): Promise<SightingRow[]> {
+  return sql()<SightingRow[]>`
+    SELECT n.id, n.name, n.status, n.confirmation_reason, n.regions, n.region_terms, n.twc_headline_count,
+      n.other_headline_count, n.first_published_at, n.last_seen_at, n.confirmed_at, n.articles,
+      COALESCE((SELECT json_agg(json_build_object('id', s.id, 'code', s.code) ORDER BY s.code)
+        FROM named_storm_sighting_storms x JOIN storms s ON s.id = x.storm_id WHERE x.sighting_id = n.id), '[]'::json) AS storms
+    FROM named_storm_sightings n
+    WHERE n.status <> 'rejected' AND n.last_seen_at > now() - interval '21 days'
+    ORDER BY (n.status = 'confirmed') DESC, n.first_published_at DESC NULLS LAST LIMIT ${limit}`;
+}
+
+export async function getEarlySignals(limit = 12) {
+  return sql()<{ id: string; office: string | null; hazard: string; valid_days: string | null; excerpt: string; regions: string[]; issued_at: Date; source_url: string | null }[]>`
+    SELECT id, office, hazard, valid_days, excerpt, regions, issued_at, source_url FROM early_signals
+    WHERE is_active
+    ORDER BY CASE hazard WHEN 'blizzard' THEN 0 WHEN 'winter_storm' THEN 1 WHEN 'ice' THEN 2 ELSE 3 END, issued_at DESC
+    LIMIT ${limit}`;
+}
+
+export async function getAlertEvents(limit = 50) {
+  return sql()<{ id: string; type: string; priority: string; title: string; body: string; url: string | null; created_at: Date; dispatched_at: Date | null; is_synthetic: boolean }[]>`
+    SELECT id, type, priority, title, body, url, created_at, dispatched_at, is_synthetic FROM alert_events
+    WHERE ${showSynthetic()} OR NOT is_synthetic
+    ORDER BY created_at DESC LIMIT ${limit}`;
+}
+
+export async function getSeasonNames(season: number): Promise<string[]> {
+  const [row] = await sql()<{ value: Record<string, string[]> }[]>`SELECT value FROM system_settings WHERE key = 'twc_season_names'`;
+  return row?.value?.[String(season)] ?? [];
 }

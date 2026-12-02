@@ -69,3 +69,23 @@ All amounts are integer cents. Recommendations are never multiplied across brand
 ## D-014 MapLibre worker (Accepted)
 
 MapLibre v6 locates its web worker via `import.meta.url`, which bundlers rewrite. The worker file is copied to `public/vendor/` on install/build and set with `setWorkerUrl`. MapLibre's unlayered CSS also overrides Tailwind v4 layered utilities, so the map container uses inline positioning.
+
+## D-015 Named storms apply automatically from Weather Channel headlines (Accepted, Dec 2, 2026)
+
+Product owner decision. Confirmation rule and matching are in DATA_SOURCES.md section 5. Supersedes D-011 (manual-first). Manual correction and rejection remain available through the audit trail.
+
+## D-016 Impact tiers and trigger reasons (Accepted, Dec 2, 2026)
+
+Storms carry an impact tier: major (8"+ representative snow, 0.25"+ ice, or blizzard/ice storm warning), significant (4"+, 0.1"+ ice, or winter storm/lake-effect warning), minor (no alert). Opportunities carry trigger reasons (`named_storm`, `major_snow`, `significant_snow`, `ice`). A named storm in territory is an opportunity on its own (at least "standard" when all gates pass) but is labelled differently from snowfall triggers. Not yet adjusted for local snowfall norms: 8" in Flagstaff or Anchorage is routine. Climatology-relative tiers are a planned refinement; territory filtering will suppress out-of-territory alerts once territories are imported.
+
+## D-017 Storm continuity across NWS updates (Accepted)
+
+NWS issues updates as new alerts with new IDs. An unassigned alert inherits the storm of the alert it references or supersedes, or of any alert sharing its VTEC event number, so storm IDs are stable for a storm's life. Storm amounts are computed from active alerts only, so downgrades lower the storm's numbers.
+
+## D-018 Alert events before notifications (Accepted)
+
+Things people should hear about are recorded once in `alert_events` (fingerprinted). The Phase 5 dispatcher fans events out to recipients and channels through `notification_outbox`, applying preferences, quiet hours and territory filters. This keeps detection testable without credentials.
+
+## D-019 Free hosting via run-once jobs (Accepted)
+
+`pnpm job <name>` runs any job once, so a scheduler such as GitHub Actions can replace the always-on worker for a $0 MVP. Both use the same code, locks and idempotency.

@@ -26,7 +26,7 @@ export async function finishRun(
   providerId: string,
   status: RunStatus,
   counts: RunCounts,
-  extra: { httpStatus?: number; error?: string; errorDetail?: unknown; rawPayloadId?: string; httpCache?: Record<string, string | null> } = {},
+  extra: { httpStatus?: number; error?: string; errorDetail?: unknown; rawPayloadId?: string; httpCache?: Record<string, unknown> } = {},
 ) {
   const ok = SUCCESS_STATUSES.has(status);
   await sql`

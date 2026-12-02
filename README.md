@@ -9,6 +9,9 @@ Monitors winter weather across the US and Canada, consolidates alerts into storm
 | Area | Status |
 |---|---|
 | NWS alert ingestion | Built, tested, and **live-verified** against api.weather.gov (Dec 1, 2026) |
+| Named storm watcher | Built and live-verified: Weather Channel names apply automatically from headlines |
+| Early signals | NWS Hazardous Weather Outlooks (41 offices publish them); live-verified |
+| Impact tiers | Major / significant storms flagged; 1 to 3 inch events stay quiet |
 | Storm consolidation | Built and tested (deterministic, stable IDs, merge/split/lock) |
 | Opportunity scoring engine | Built and unit-tested; not yet generating opportunities (needs territory data) |
 | NWS zone geometry | Built and live-verified: 4,080 forecast zones and 3,269 county zones from NWS, MD5-checked |

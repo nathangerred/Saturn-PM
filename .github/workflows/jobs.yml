@@ -1,0 +1,35 @@
+# Free-tier scheduler for the MVP: runs every ingestion job once per hour.
+# Disabled until the repository variable JOBS_ENABLED is set to "true" and these
+# secrets exist: DATABASE_URL (Supabase session-mode connection), NWS_CONTACT_EMAIL.
+# Optional: APP_BASE_URL (variable). GitHub may start scheduled runs 10-30 min late.
+# For 30-minute cadence and on-time runs, use the always-on worker instead (DEPLOYMENT.md).
+name: Weather jobs
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: weather-jobs
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: vars.JOBS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      NWS_CONTACT_EMAIL: ${{ secrets.NWS_CONTACT_EMAIL }}
+      APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+      LOG_LEVEL: warn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm db:migrate
+      - run: pnpm job all

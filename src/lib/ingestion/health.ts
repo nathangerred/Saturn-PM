@@ -2,7 +2,7 @@ import type { Sql } from "postgres";
 import { log } from "../log";
 
 /** Providers with a working ingestion job. Others are registered but not built yet. */
-export const IMPLEMENTED_PROVIDERS: ReadonlySet<string> = new Set(["nws_alerts"]);
+export const IMPLEMENTED_PROVIDERS: ReadonlySet<string> = new Set(["nws_alerts", "named_storms", "nws_hwo"]);
 
 export type SourceState = "healthy" | "stale" | "failing" | "never_run" | "disabled";
 

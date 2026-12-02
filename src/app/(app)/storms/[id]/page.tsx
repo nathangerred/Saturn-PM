@@ -3,6 +3,7 @@ import { StormMap } from "@/components/storm-map";
 import { Badge, Card, CardHeader, Empty, PageHeader, SyntheticBadge, td, th } from "@/components/ui";
 import { LIFECYCLE_LABEL, fmtRelative, fmtSnow, fmtTime } from "@/lib/format";
 import { getMapLayers, getStorm } from "@/lib/queries";
+import { TierBadge } from "@/components/early-warning";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,11 @@ export default async function StormDetailPage({ params }: { params: Promise<{ id
         sub={<span className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-xs">{storm.code}</span>
           <Badge>{LIFECYCLE_LABEL[storm.lifecycle_status]}</Badge>
-          {storm.verified_name ? <Badge tone="ok">Name verified</Badge> : <Badge title="No reliable source has named this storm">Unnamed</Badge>}
+          {storm.verified_name
+            ? <Badge tone="ok" title={storm.name_source ?? ""}>Named by The Weather Channel</Badge>
+            : <Badge title="No reliable source has named this storm">Unnamed</Badge>}
+          {storm.verified_name && storm.name_source_url && <a href={storm.name_source_url} target="_blank" rel="noreferrer" className="text-xs text-accent">Source headline</a>}
+          <TierBadge tier={storm.impact_tier} />
           {storm.is_synthetic && <SyntheticBadge />}
           {storm.manual_lock && <Badge tone="warn">Manual lock</Badge>}
         </span>}
@@ -34,6 +39,7 @@ export default async function StormDetailPage({ params }: { params: Promise<{ id
           <CardHeader title="Forecast summary" />
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 px-4 py-3 text-[13px]">
             <dt className="text-muted">Regions</dt><dd>{storm.regions.join(", ") || "–"}</dd>
+            <dt className="text-muted">Impact</dt><dd>{storm.impact_tier ? `${storm.impact_tier[0].toUpperCase()}${storm.impact_tier.slice(1)}` : "–"}{storm.impact_reasons.length > 0 && <span className="text-xs text-muted"> ({storm.impact_reasons.join("; ")})</span>}</dd>
             <dt className="text-muted">Impact window</dt><dd className="tabular">{fmtTime(storm.starts_at)} → {fmtTime(storm.ends_at)}</dd>
             <dt className="text-muted">Forecast snow</dt><dd className="tabular">{fmtSnow(null, storm.max_snow_in)} <span className="text-xs text-muted">(max stated in alert text)</span></dd>
             <dt className="text-muted">Forecast ice</dt><dd className="tabular">{storm.max_ice_in ? `${Number(storm.max_ice_in)}"` : "Not stated"}</dd>

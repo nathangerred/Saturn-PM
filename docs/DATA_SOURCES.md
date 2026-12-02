@@ -74,16 +74,35 @@ Normalization: same `NormalizedAlert` shape as NWS, `country_code = 'CA'`, origi
 
 ## 5. Named winter storms (The Weather Channel)
 
-- TWC's names are a private naming convention, not an official NOAA/NWS designation.
-- No official public named-storm API is known. Assume none exists until proven otherwise.
-- weather.com's terms of use should be assumed to prohibit automated scraping. VERIFY the current terms before any automated retrieval. We will not bypass paywalls or anti-bot measures.
+| | |
+|---|---|
+| Status | Implemented and **live-verified** (Dec 2, 2026); runs every 30 minutes |
+| Source | Google News RSS search: `"Winter Storm" site:weather.com when:14d` (confirming) and `"Winter Storm" "Weather Channel" when:7d` (corroboration only) |
+| What we read | Headline, link, date and publisher only. We never fetch weather.com pages. |
+| TWC detection | Google News tags each item `<source url="https://weather.com">The Weather Channel</source>` |
 
-**Recommended approach:**
+How a name is applied (product decision Dec 2, 2026: names from TWC headlines apply automatically):
 
-1. MVP: **manual verification**. An admin attaches a name to an existing storm with a source URL and publication time. Stored in `storm_name_verifications` with full audit trail. The storm keeps its stable `WS-` code.
-2. Optional: a licensed news search API surfaces *candidate* names ("Winter Storm X" mentioned near a region and date). Candidates are never applied automatically; an admin confirms. This needs your approval because it adds a paid service.
+1. Extract `Winter Storm <Name>` from headlines, ignoring title-case words that are not names ("Winter Storm Slams ...").
+2. Confirm when the name is in a Weather Channel headline AND either it is on the season list an admin pasted into Settings, or it appears in two or more TWC headlines. Other outlets alone never confirm a name. The season list never assigns a name by itself.
+3. On confirmation, emit a high-priority "Weather Channel named Winter Storm X" event immediately, even if no NWS alert exists yet (TWC often names storms days ahead).
+4. Link the name to NWS-based storms that share a state/region and whose timing falls within 1 day before to 7 days after the first headline. A named system can span several of our storms, so the name may apply to more than one. A storm that already has a different verified name is never overwritten.
 
-A seasonal name list is never used to infer an assignment.
+Verified on real data: last winter's Weather Channel headlines (Jan to mid-Mar 2026) yield Fern, Gianna and Hernando with no false names; that feed is a recorded test fixture. As of Dec 2, 2026 no 2026-27 storm has been named.
+
+Risks: Google News RSS is not a contracted API and its terms for automated use are a gray area at this low volume; weather.com's terms page (trust.weather.com) was not readable from this environment. GDELT was evaluated and rejected (shared cloud IPs hit its rate limit). Fallback: manual entry with audit trail.
+
+## 5b. Early signals: NWS Hazardous Weather Outlooks
+
+| | |
+|---|---|
+| Status | Implemented and **live-verified** (Dec 2, 2026); hourly |
+| Endpoints | `/products/types/HWO` (list), `/products/{id}` (text) |
+| Coverage | NWS currently lists **41 offices** publishing HWOs through the API, not all ~120. Offices without an HWO are not covered by this signal. |
+
+Each outlook's "Days Two Through Seven" section often mentions a coming winter storm before any watch. We store only strong mentions (winter storm, heavy/significant snow, blizzard, significant ice, lake-effect snow), skip negated and light-snow sentences, keep the sentence as evidence, and map it using the outlook's own zone list. A newer outlook from the same office retires the older signals.
+
+Next early-signal sources to add: NWS Area Forecast Discussions (every office, noisier), WPC Days 4-7 winter outlooks, NDFD gridpoint snowfall.
 
 ## 6. Observed snowfall (researched)
 

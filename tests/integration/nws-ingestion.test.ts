@@ -148,4 +148,28 @@ describeDb("NWS alert ingestion (PostGIS)", () => {
     const again = (await sql<{ code: string }[]>`SELECT code FROM storms ORDER BY code`).map((s) => s.code);
     expect(again).toEqual(first);
   });
+
+  it("keeps the same storm when NWS replaces an alert with an Update that has a new id", async () => {
+    const v1 = syntheticCollection(NOW);
+    await ingestNwsAlerts(opts(sql, stubFetch([json(v1)])));
+    await consolidateStorms({ sql, correlationId: "t" });
+    const before = await sql`SELECT code FROM storms ORDER BY code`;
+
+    // NWS update: warning and advisory replaced by new ids that reference the old ones,
+    // with a lower snowfall forecast. Old ids drop out of the feed.
+    const v2 = structuredClone(v1) as typeof v1;
+    for (const f of v2.features.slice(0, 2) as { properties: Record<string, unknown> }[]) {
+      const oldId = f.properties.id as string;
+      f.properties.id = `${oldId}-u1`;
+      f.properties.messageType = "Update";
+      f.properties.references = [{ identifier: oldId, sender: "x", sent: new Date(NOW).toISOString() }];
+      f.properties.description = "Total snow accumulations between 2 and 4 inches.";
+    }
+    await ingestNwsAlerts(opts(sql, stubFetch([json(v2)])));
+    await consolidateStorms({ sql, correlationId: "t2" });
+    const after = await sql`SELECT code FROM storms ORDER BY code`;
+    expect(after.map((r) => r.code)).toEqual(before.map((r) => r.code)); // no new storms
+    const [wi] = await sql`SELECT s.max_snow_in FROM storms s WHERE 'WI' = ANY(s.regions)`;
+    expect(wi.max_snow_in).toBe("4.0"); // downgrade is reflected, superseded 12" is not
+  });
 });

@@ -2,7 +2,19 @@
 
 Nothing has been deployed and no billable resources have been created. This is the proposed topology; each paid item needs product-owner approval.
 
-## Topology
+## Free MVP path ($0)
+
+| Piece | Service | Limits to know |
+|---|---|---|
+| Database + auth | Supabase Free | 500 MB (we use ~95 MB with all NWS boundaries); pauses after about a week of low activity, which hourly jobs should prevent; 50k monthly users |
+| Scheduled jobs | GitHub Actions (`.github/workflows/jobs.yml`) | Hourly; runs can start 10 to 30 min late; ~2,000 free minutes/month on private repos (hourly runs use roughly 1,500) |
+| Dashboard | Render free web service | Sleeps when idle; first load ~1 min |
+
+Steps: create the Supabase project (enable PostGIS), run `pnpm db:migrate` and `pnpm geo:nws-zones` against it, add the `DATABASE_URL` and `NWS_CONTACT_EMAIL` repository secrets, set the repository variable `JOBS_ENABLED=true`, then deploy the web app with the same `DATABASE_URL`. `pnpm job <name>` runs any job once by hand.
+
+Cheapest dependable upgrade (~$5/month): one small always-on host (Railway or a Hetzner VPS) running the web app and `pnpm worker` (30-minute cadence, on time), still on Supabase Free. Move to Supabase Pro ($25/month) for backups and no pause risk before the client relies on it daily.
+
+## Topology (production)
 
 | Component | Proposed | Notes |
 |---|---|---|

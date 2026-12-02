@@ -29,13 +29,25 @@ Status as of Nov 29, 2026.
 - [x] Live verification against api.weather.gov
 - [ ] Freshness thresholds surfaced on storm records
 
+## Early warning (pulled forward, Dec 2, 2026)
+
+- [x] Named storm watcher: Weather Channel headlines, auto-apply, region/timing match, events (live-verified)
+- [x] NWS Hazardous Weather Outlook early signals with zone geometry (live-verified)
+- [x] Impact tiers (major/significant) and events; opportunity trigger reasons
+- [x] Storm continuity across NWS updates
+- [x] Free-tier scheduler (GitHub Actions) and `pnpm job`
+- [ ] Notification dispatch for events (needs recipients + Pushover/Resend)
+- [ ] Area Forecast Discussions, WPC Days 4-7 outlooks, NDFD gridpoint snowfall
+- [ ] Climatology-relative "unusual snowfall" tiers
+- [ ] Budget ledger: $5,000 per brand per season, per-storm draws, pacing
+
 ## Phase 3: Forecast and Canadian coverage
 
 - [ ] NDFD gridpoint sampling for snowfall and ice (first quantitative source)
 - [ ] ECCC CAP alerts (English/French, cm to inches)
 - [ ] WPC WSSI polygons, then PWPF if justified
 - [ ] Observed snowfall: NWS LSR, then NOHRSC
-- [ ] Manual named-storm verification UI with audit trail
+- [x] Named storms (moved to Early warning, automatic)
 
 ## Phase 4: Marketing intelligence
 

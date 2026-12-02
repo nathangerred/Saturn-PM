@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { StormMap, type MapData } from "./storm-map";
 import { Badge, Card, CardHeader, Empty, SyntheticBadge, cn } from "./ui";
+import { TierBadge } from "./early-warning";
 import { LIFECYCLE_LABEL, fmtRelative, fmtSnow, fmtTime } from "@/lib/format";
 
 export interface StormListItem {
   id: string; code: string; name: string | null; status: string; regions: string[]; startsAt: string | null;
   endsAt: string | null; snowMax: string | null; iceMax: string | null; updatedAt: string; synthetic: boolean;
-  alertCount: number; topEvent: string | null; hasFootprint: boolean;
+  alertCount: number; topEvent: string | null; hasFootprint: boolean; tier: "minor" | "significant" | "major" | null;
 }
 
 const STATUS_TONE: Record<string, "bad" | "warn" | "info" | "neutral"> = {
@@ -40,6 +41,7 @@ export function OverviewMapPanel({ map, storms, nwsHealthy }: { map: MapData; st
                       <span className="font-medium">{s.name ? `Winter Storm ${s.name}` : s.code}</span>
                       {s.synthetic && <SyntheticBadge />}
                       <Badge tone={STATUS_TONE[s.status] ?? "neutral"}>{LIFECYCLE_LABEL[s.status] ?? s.status}</Badge>
+                      <TierBadge tier={s.tier} />
                     </div>
                     <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-muted">
                       <span>{s.regions.join(", ") || "Region unresolved"}</span>

@@ -21,7 +21,11 @@ export interface ScoringInput {
   stormEnd: number;
   now: number;
   hasActiveCampaign: boolean;
+  /** Verified Weather Channel name, if any. A named storm in territory counts on its own. */
+  namedStorm?: string | null;
 }
+
+export type Trigger = "named_storm" | "major_snow" | "significant_snow" | "ice";
 
 export interface FactorScore { points: number; max: number; rationale: string; missing?: boolean }
 export interface Gate { name: string; pass: boolean; reason: string }
@@ -34,6 +38,8 @@ export interface ScoringOutput {
   rawClassification: Classification;
   phase: Phase | null;
   productFocus: "plow" | "spreader" | "both";
+  /** Why this is an opportunity. Named-storm and snowfall triggers are kept distinct. */
+  triggers: Trigger[];
   recommendedBudgetCents: number;
   requiresManualValidation: boolean;
 }
@@ -123,26 +129,35 @@ export function scoreOpportunity(i: ScoringInput, c: ScoringConfig = DEFAULT_SCO
     : score >= c.classification.prepare ? "prepare" : "monitor";
 
   // ---- Eligibility gates
-  const evidence = (snow ?? 0) >= c.minEvidence.snowIn || (i.forecastIceMaxIn ?? 0) >= c.minEvidence.iceIn ||
+  const named = !!i.namedStorm;
+  const evidence = named || (snow ?? 0) >= c.minEvidence.snowIn || (i.forecastIceMaxIn ?? 0) >= c.minEvidence.iceIn ||
     (snow == null && i.forecastIceMaxIn == null && i.level === "warning" && phase !== "post_storm");
   const gates: Gate[] = [
     { name: "data_freshness", pass: !stale, reason: conf.rationale },
     { name: "weather_evidence", pass: COMMERCIAL_CATEGORIES.has(i.eventCategory) && evidence,
-      reason: COMMERCIAL_CATEGORIES.has(i.eventCategory) ? (evidence ? "Meets minimum snow/ice evidence" : `Below ${c.minEvidence.snowIn}" snow / ${c.minEvidence.iceIn}" ice`) : `Category ${i.eventCategory} is not snow/ice` },
+      reason: COMMERCIAL_CATEGORIES.has(i.eventCategory) ? (evidence ? (named && (snow ?? 0) < c.minEvidence.snowIn ? `Named storm (Winter Storm ${i.namedStorm})` : "Meets minimum snow/ice evidence") : `Below ${c.minEvidence.snowIn}" snow / ${c.minEvidence.iceIn}" ice`) : `Category ${i.eventCategory} is not snow/ice` },
     { name: "brand_eligibility", pass: t.status !== "excluded", reason: t.status === "excluded" ? "Brand excluded from market" : t.status === "verified" ? "Verified" : "Not excluded; territory unverified" },
     { name: "geographic_relevance", pass: i.overlapRatio != null && i.overlapRatio >= c.minOverlapRatio, reason: i.overlapRatio == null ? "Overlap unknown" : `${Math.round(i.overlapRatio * 100)}% overlap (min ${Math.round(c.minOverlapRatio * 100)}%)` },
     { name: "duplicate_campaign", pass: !i.hasActiveCampaign, reason: i.hasActiveCampaign ? "Active campaign already exists" : "No active campaign" },
     { name: "phase_window", pass: phase !== null, reason: phase ?? "Outside pre/during/post windows" },
   ];
   const allPass = gates.every((g) => g.pass);
-  const classification: Classification = allPass ? rawClassification
-    : rawClassification === "monitor" ? "monitor" : "prepare";
+  // A named storm that passes every gate is at least a standard opportunity.
+  const floored: Classification = named && (rawClassification === "monitor" || rawClassification === "prepare") ? "standard" : rawClassification;
+  const classification: Classification = allPass ? floored
+    : rawClassification === "monitor" && !named ? "monitor" : "prepare";
+
+  const triggers: Trigger[] = [];
+  if (named) triggers.push("named_storm");
+  if ((snow ?? 0) >= c.highPriorityMin.snowIn) triggers.push("major_snow");
+  else if ((snow ?? 0) >= c.minEvidence.snowIn) triggers.push("significant_snow");
+  if ((i.forecastIceMaxIn ?? 0) >= c.minEvidence.iceIn) triggers.push("ice");
 
   const productFocus = (i.forecastIceMaxIn ?? 0) >= c.minEvidence.iceIn && (snow ?? 0) < c.minEvidence.snowIn ? "spreader"
     : (i.forecastIceMaxIn ?? 0) >= c.minEvidence.iceIn ? "both" : "plow";
 
   return {
-    score, breakdown, gates, classification, rawClassification, phase, productFocus,
+    score, breakdown, gates, classification, rawClassification, phase, productFocus, triggers,
     recommendedBudgetCents: c.budgetCents[classification],
     requiresManualValidation: !allPass || t.status !== "verified" || Object.values(breakdown).some((f) => f.missing),
   };

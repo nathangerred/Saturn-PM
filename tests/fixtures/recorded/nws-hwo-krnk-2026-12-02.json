@@ -1,0 +1,14 @@
+{
+    "@context": {
+        "@version": "1.1",
+        "@vocab": "https://api.weather.gov/ontology#"
+    },
+    "@id": "https://api.weather.gov/products/40140a0a-d904-4ac7-968a-5718bdda23b5",
+    "id": "40140a0a-d904-4ac7-968a-5718bdda23b5",
+    "wmoCollectiveId": "FLUS41",
+    "issuingOffice": "KRNK",
+    "issuanceTime": "2026-12-02T01:30:00+00:00",
+    "productCode": "HWO",
+    "productName": "Hazardous Weather Outlook",
+    "productText": "\n000\nFLUS41 KRNK 020130\nHWORNK\n\nHazardous Weather Outlook\nNational Weather Service Blacksburg VA\n830 PM EST Tue Dec 1 2026\n\nNCZ001>006-018>020-VAZ007-009>020-022>024-032>035-043>047-058-059-\nWVZ042>044-507-508-030130-\nAshe-Alleghany NC-Surry-Stokes-Rockingham-Caswell-Watauga-Wilkes-\nYadkin-Tazewell-Smyth-Bland-Giles-Wythe-Pulaski-Montgomery-Grayson-\nCarroll-Floyd-Craig-Alleghany VA-Bath-Roanoke-Botetourt-Rockbridge-\nPatrick-Franklin-Bedford-Amherst-Henry-Pittsylvania-Campbell-\nAppomattox-Buckingham-Halifax-Charlotte-Mercer-Summers-Monroe-\nEastern Greenbrier-Western Greenbrier-\n830 PM EST Tue Dec 1 2026\n\nThis Hazardous Weather Outlook is for north central North Carolina, \nnorthwest North Carolina, central Virginia, south central Virginia, \nsouthwest Virginia, west central Virginia and southeast West \nVirginia.\n\n.DAY ONE...Tonight.\n\nNo hazardous weather is expected at this time.\n\n.DAYS TWO THROUGH SEVEN...Wednesday through Monday.\n\nThe probability for widespread hazardous weather is low.\n\n.SPOTTER INFORMATION STATEMENT...\n\nSpotter activation is not expected at this time.\n\n$$\n"
+}
