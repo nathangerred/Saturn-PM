@@ -36,10 +36,11 @@ Status as of Nov 29, 2026.
 - [x] Impact tiers (major/significant) and events; opportunity trigger reasons
 - [x] Storm continuity across NWS updates
 - [x] Free-tier scheduler (GitHub Actions) and `pnpm job`
-- [ ] Notification dispatch for events (needs recipients + Pushover/Resend)
+- [x] Notification dispatch: ntfy, Pushover, email, webhook adapters; outbox with dedupe and retries
+- [ ] Live test of a real push (waiting on the team subscribing to the ntfy topic)
 - [ ] Area Forecast Discussions, WPC Days 4-7 outlooks, NDFD gridpoint snowfall
 - [ ] Climatology-relative "unusual snowfall" tiers
-- [ ] Budget ledger: $5,000 per brand per season, per-storm draws, pacing
+- [x] Per-storm budget recommendation with rationale (significance + residents from Census tracts)
 
 ## Phase 3: Forecast and Canadian coverage
 

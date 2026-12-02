@@ -10,7 +10,14 @@ Nothing has been deployed and no billable resources have been created. This is t
 | Scheduled jobs | GitHub Actions (`.github/workflows/jobs.yml`) | Hourly; runs can start 10 to 30 min late; ~2,000 free minutes/month on private repos (hourly runs use roughly 1,500) |
 | Dashboard | Render free web service | Sleeps when idle; first load ~1 min |
 
-Steps: create the Supabase project (enable PostGIS), run `pnpm db:migrate` and `pnpm geo:nws-zones` against it, add the `DATABASE_URL` and `NWS_CONTACT_EMAIL` repository secrets, set the repository variable `JOBS_ENABLED=true`, then deploy the web app with the same `DATABASE_URL`. `pnpm job <name>` runs any job once by hand.
+Accounts (all free, no card required as of Dec 2026; stop if any signup asks for payment details):
+
+1. **Supabase**: sign up, create project "storm-intelligence" (Free plan), enable the PostGIS extension, copy the *session pooler* connection string.
+2. **GitHub**: in the repository settings add secrets `DATABASE_URL` and `NWS_CONTACT_EMAIL`, optional `NTFY_TOPIC_URL`, and variable `JOBS_ENABLED=true`. Add the same notification secrets to the workflow env when ready.
+3. **Render**: sign up with GitHub, New Web Service from this repo, Free instance, build `pnpm install && pnpm build`, start `pnpm start`, env `DATABASE_URL`, `APP_BASE_URL`, `NEXT_PUBLIC_MAP_STYLE_URL`.
+4. **ntfy**: install the ntfy app, subscribe to the topic in `NTFY_TOPIC_URL`. No account.
+
+Then run `pnpm db:migrate`, `pnpm geo:nws-zones` and `pnpm geo:population` once against the Supabase database (from any machine with `DATABASE_URL` set); the scheduled workflow takes over from there. `pnpm job <name>` runs any job once by hand.
 
 Cheapest dependable upgrade (~$5/month): one small always-on host (Railway or a Hetzner VPS) running the web app and `pnpm worker` (30-minute cadence, on time), still on Supabase Free. Move to Supabase Pro ($25/month) for backups and no pause risk before the client relies on it daily.
 

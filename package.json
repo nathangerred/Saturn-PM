@@ -20,7 +20,8 @@
     "predev": "node scripts/copy-map-worker.mjs",
     "prebuild": "node scripts/copy-map-worker.mjs",
     "geo:nws-zones": "tsx scripts/load-nws-zones.ts",
-    "job": "tsx scripts/run-job.ts"
+    "job": "tsx scripts/run-job.ts",
+    "geo:population": "tsx scripts/load-population.ts"
   },
   "dependencies": {
     "@turf/turf": "^7.4.0",

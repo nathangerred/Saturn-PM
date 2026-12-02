@@ -88,6 +88,10 @@ export function EarlyWarningPanel({ sightings, signals, majors, namedHealthy }: 
                   <span className="font-medium">{s.regions.join(", ")}</span>
                 </div>
                 <div className="mt-0.5 text-muted">{s.impact_reasons.join("; ")}</div>
+                <div className="mt-0.5">
+                  {s.recommended_budget_cents ? <span className="font-medium">Recommend ${(s.recommended_budget_cents / 100).toLocaleString("en-US")}</span> : <span className="text-muted">No spend recommended</span>}
+                  {s.est_population != null && <span className="text-muted"> · ~{s.est_population >= 1e6 ? `${(s.est_population / 1e6).toFixed(1)}M` : `${Math.round(s.est_population / 1000)}K`} residents</span>}
+                </div>
               </li>
             ))}
           </ul>

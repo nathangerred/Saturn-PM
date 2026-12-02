@@ -4,6 +4,7 @@ import { Badge, Card, CardHeader, Empty, PageHeader, SyntheticBadge, td, th } fr
 import { LIFECYCLE_LABEL, fmtRelative, fmtSnow, fmtTime } from "@/lib/format";
 import { getMapLayers, getStorm } from "@/lib/queries";
 import { TierBadge } from "@/components/early-warning";
+import { BudgetCard } from "@/components/budget-card";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,7 @@ export default async function StormDetailPage({ params }: { params: Promise<{ id
           </div>
         </Card>
       </div>
+      <BudgetCard cents={storm.recommended_budget_cents} rationale={storm.budget_rationale} />
       <Card>
         <CardHeader title="Associated alerts" meta={`${alerts.length}`} />
         <div className="overflow-x-auto">

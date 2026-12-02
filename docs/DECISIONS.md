@@ -89,3 +89,13 @@ Things people should hear about are recorded once in `alert_events` (fingerprint
 ## D-019 Free hosting via run-once jobs (Accepted)
 
 `pnpm job <name>` runs any job once, so a scheduler such as GitHub Actions can replace the always-on worker for a $0 MVP. Both use the same code, locks and idempotency.
+
+## D-020 Budget is a per-storm recommendation with rationale (Accepted, Dec 2, 2026)
+
+Product owner decision: no budget ledger or authorization tracking; recommend an amount per storm (per brand campaign) and explain it. Inputs: significance (named, major, significant) and addressable market (residents inside the footprint). Base: significant $300, named $350, major $400, named + major $450; market adjustment -$50 (under 250K residents) to +$100 (3M+); clamped to $300 to $500; under 50K residents or minor events: no spend recommended. Area is shown for context and targeting choice (ZIP list at 250K+ residents, dealer pins below) but does not raise spend. All values are configurable in `src/lib/budget/recommend.ts`.
+
+Residents are counted from 2020 Census tract centers of population inside the footprint. County area-weighting was tried first and rejected: it credited a High Sierra storm with 564K residents (valley populations of mountain counties); tract centers give about 7K, which is right. County estimates (Vintage 2025, Vintage 2021 for Connecticut's legacy counties) are kept for county-level market context.
+
+## D-021 Notifications: event log, outbox, pluggable channels (Accepted, Dec 2, 2026)
+
+Channels: ntfy (free push, default), Pushover (paid after trial), email via Resend, Slack/Teams-style webhooks. Each turns on when its environment settings exist; secrets never enter the database. Defaults: push gets high priority only (named storms, major storms in real markets); email and webhooks also get normal (early signals, significant storms). Major-storm events over fewer than 50K residents are downgraded so remote mountain storms do not push. Events older than 6 hours are not sent when first seen, so enabling a channel does not flood it. Quiet hours and territory filters come later.

@@ -35,7 +35,8 @@ export default async function OverviewPage() {
         <Kpi label="Active storms" value={kpis.active_storms} sub={`${majors.filter((m) => m.impact_tier === "major").length} major · ${sightings.filter((n) => n.status === "confirmed").length} named · ${kpis.active_alerts} alerts`} />
         <Kpi label="High-priority opportunities" value="–" sub="Opportunity engine: Phase 4" />
         <Kpi label="Pending approvals" value="–" sub="Approval workflow: Phase 4" />
-        <Kpi label="Proposed media spend" value={fmtUsd(0)} sub={<>Recommended (unapproved) · Approved {fmtUsd(0)}</>} />
+        <Kpi label="Recommended spend" value={fmtUsd(storms.filter((x) => !x.is_synthetic).reduce((t, x) => t + (x.recommended_budget_cents ?? 0), 0))}
+          sub={<>Per brand, current storms · unapproved · Approved {fmtUsd(0)}</>} />
         <Kpi label="Data sources" value={`${healthy}/${enabled.length}`} tone={healthy === enabled.length ? "ok" : "warn"}
           sub={<Link href="/system-health" className="text-accent">{nws?.lastSuccessAt ? `NWS updated ${fmtRelative(nws.lastSuccessAt)}` : "NWS: no successful retrieval yet"}</Link>} />
       </div>

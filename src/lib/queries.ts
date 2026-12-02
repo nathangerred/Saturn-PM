@@ -11,6 +11,8 @@ export interface StormRow {
   countries: string[]; starts_at: Date | null; ends_at: Date | null; max_snow_in: string | null; max_ice_in: string | null;
   updated_at: Date; is_synthetic: boolean; alert_count: number; top_event: string | null; has_footprint: boolean;
   impact_tier: "minor" | "significant" | "major" | null; impact_reasons: string[];
+  est_population: number | null; footprint_km2: string | null; recommended_budget_cents: number | null;
+  budget_rationale: { factor: string; text: string }[];
 }
 
 export async function getActiveStorms(): Promise<StormRow[]> {
@@ -18,7 +20,7 @@ export async function getActiveStorms(): Promise<StormRow[]> {
   return sql()<StormRow[]>`
     SELECT s.id, s.code, s.verified_name, s.lifecycle_status, s.regions, s.countries, s.starts_at, s.ends_at,
       s.max_snow_in, s.max_ice_in, s.updated_at, s.is_synthetic, s.footprint IS NOT NULL AS has_footprint,
-      s.impact_tier, s.impact_reasons,
+      s.impact_tier, s.impact_reasons, s.est_population, s.footprint_km2, s.recommended_budget_cents, s.budget_rationale,
       COUNT(sa.alert_id)::int AS alert_count,
       (ARRAY_AGG(a.event_type ORDER BY CASE WHEN a.event_type ILIKE '%warning%' THEN 0 WHEN a.event_type ILIKE '%watch%' THEN 1 ELSE 2 END))[1] AS top_event
     FROM storms s
@@ -198,4 +200,13 @@ export async function getAlertEvents(limit = 50) {
 export async function getSeasonNames(season: number): Promise<string[]> {
   const [row] = await sql()<{ value: Record<string, string[]> }[]>`SELECT value FROM system_settings WHERE key = 'twc_season_names'`;
   return row?.value?.[String(season)] ?? [];
+}
+
+export async function getNotificationChannelsStatus() {
+  const { configuredChannels } = await import("./notify/channels");
+  const channels = configuredChannels().map((c) => ({ channel: c.channel, label: c.label, minPriority: c.minPriority }));
+  const recent = await sql()<{ channel: string; status: string; n: number; last: Date | null }[]>`
+    SELECT channel, status, COUNT(*)::int n, MAX(COALESCE(sent_at, created_at)) last FROM notification_outbox
+    WHERE created_at > now() - interval '7 days' GROUP BY 1, 2`;
+  return { channels, recent };
 }

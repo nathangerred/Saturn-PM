@@ -1,7 +1,8 @@
 # Free-tier scheduler for the MVP: runs every ingestion job once per hour.
 # Disabled until the repository variable JOBS_ENABLED is set to "true" and these
 # secrets exist: DATABASE_URL (Supabase session-mode connection), NWS_CONTACT_EMAIL.
-# Optional: APP_BASE_URL (variable). GitHub may start scheduled runs 10-30 min late.
+# Optional: APP_BASE_URL and EMAIL_FROM (variables); NTFY_TOPIC_URL, PUSHOVER_*, RESEND_API_KEY,
+# NOTIFY_EMAIL_TO, NOTIFY_WEBHOOK_URL (secrets). Unset channels stay off. GitHub may start scheduled runs 10-30 min late.
 # For 30-minute cadence and on-time runs, use the always-on worker instead (DEPLOYMENT.md).
 name: Weather jobs
 on:
@@ -22,6 +23,13 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       NWS_CONTACT_EMAIL: ${{ secrets.NWS_CONTACT_EMAIL }}
       APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+      NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}
+      PUSHOVER_APP_TOKEN: ${{ secrets.PUSHOVER_APP_TOKEN }}
+      PUSHOVER_USER_KEY: ${{ secrets.PUSHOVER_USER_KEY }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+      NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
+      NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
       LOG_LEVEL: warn
     steps:
       - uses: actions/checkout@v4

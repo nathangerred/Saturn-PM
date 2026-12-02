@@ -17,3 +17,18 @@ export async function runIngestion(providerId: string): Promise<{ ok: boolean; m
     return { ok: false, message: "Could not queue the job. Is the worker running and initialized?" };
   }
 }
+
+export async function sendTestNotification(): Promise<{ ok: boolean; message: string }> {
+  try {
+    const user = await requireRole("admin");
+    const { sendTestNotifications } = await import("@/lib/notify/dispatcher");
+    const results = await sendTestNotifications();
+    if (!results.length) return { ok: false, message: "No channel configured." };
+    await sql()`INSERT INTO audit_logs (actor_id, actor_kind, action, entity_type, entity_id, after)
+      VALUES (${user.id}, 'user', 'notifications.test', 'notification_channels', 'all', ${sql().json(results.map((r) => ({ channel: r.channel, ok: r.ok, status: r.status ?? null })))})`;
+    return { ok: results.every((r) => r.ok), message: results.map((r) => `${r.channel}: ${r.ok ? "sent" : `failed (${r.status ?? r.detail})`}`).join(" · ") };
+  } catch (e) {
+    if (e instanceof AuthError) return { ok: false, message: e.message };
+    return { ok: false, message: "Test failed to run." };
+  }
+}

@@ -13,6 +13,7 @@ import { watchNamedStorms } from "../src/lib/named-storms/watcher";
 import { ingestHwo } from "../src/lib/early-signals/hwo-ingest";
 import { checkSourceHealth } from "../src/lib/ingestion/health";
 import { newCorrelationId } from "../src/lib/log";
+import { dispatchNotifications, sendTestNotifications } from "../src/lib/notify/dispatcher";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required");
@@ -28,11 +29,17 @@ const JOBS: Record<string, () => Promise<{ status?: string }>> = {
   hwo: () => ingestHwo({ sql, userAgent: ua, correlationId: newCorrelationId(), trigger: "schedule", appBaseUrl }),
   consolidate: async () => ({ status: "ok", ...(await consolidateStorms({ sql, correlationId: newCorrelationId() })) }),
   health: async () => ({ status: "ok", sources: await checkSourceHealth(sql) }),
+  notify: () => dispatchNotifications({ sql }),
+  "notify-test": async () => {
+    const results = await sendTestNotifications();
+    if (!results.length) return { status: "failed", error: "No channel configured (see .env.example: NTFY_TOPIC_URL, PUSHOVER_*, RESEND_*, NOTIFY_WEBHOOK_URL)" };
+    return { status: results.every((r) => r.ok) ? "ok" : "failed", results: results.map((r) => ({ channel: r.channel, label: r.label, ok: r.ok, status: r.status })) };
+  },
 };
 
 async function main() {
   const arg = process.argv[2];
-  const names = arg === "all" ? ["nws-alerts", "named-storms", "hwo", "consolidate", "health"] : [arg];
+  const names = arg === "all" ? ["nws-alerts", "named-storms", "hwo", "consolidate", "health", "notify"] : [arg];
   let failed = false;
   for (const n of names) {
     const job = JOBS[n];

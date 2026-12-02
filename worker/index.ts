@@ -16,6 +16,7 @@ import { consolidateStorms } from "../src/lib/storms/consolidate";
 import { checkSourceHealth } from "../src/lib/ingestion/health";
 import { watchNamedStorms } from "../src/lib/named-storms/watcher";
 import { ingestHwo } from "../src/lib/early-signals/hwo-ingest";
+import { dispatchNotifications } from "../src/lib/notify/dispatcher";
 
 export const QUEUES = {
   nwsAlerts: "ingest.nws_alerts",
@@ -23,6 +24,7 @@ export const QUEUES = {
   health: "health.check",
   namedStorms: "watch.named_storms",
   hwo: "ingest.nws_hwo",
+  notify: "notify.dispatch",
   dead: "dead.letter",
 } as const;
 
@@ -34,7 +36,7 @@ async function main() {
 
   await boss.createQueue(QUEUES.dead);
   const common = { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 600, deadLetter: QUEUES.dead };
-  for (const q of [QUEUES.nwsAlerts, QUEUES.consolidate, QUEUES.health, QUEUES.namedStorms, QUEUES.hwo]) {
+  for (const q of [QUEUES.nwsAlerts, QUEUES.consolidate, QUEUES.health, QUEUES.namedStorms, QUEUES.hwo, QUEUES.notify]) {
     await boss.createQueue(q, { ...common, policy: "singleton" });
   }
 
@@ -48,6 +50,7 @@ async function main() {
     else await boss.unschedule(q);
   }
   await boss.schedule(QUEUES.health, "*/30 * * * *", {});
+  await boss.schedule(QUEUES.notify, "*/2 * * * *", {}); // events are also picked up right after each job
   await boss.schedule(QUEUES.consolidate, "5,35 * * * *", {}); // safety net; also triggered after ingestion
 
   await boss.work<{ trigger?: "schedule" | "manual" | "retry" }>(QUEUES.nwsAlerts, async ([job]) => {
@@ -63,6 +66,7 @@ async function main() {
     consolidateStorms({ sql: sql(), correlationId: job.data?.correlationId ?? newCorrelationId() }));
 
   await boss.work(QUEUES.health, async () => checkSourceHealth(sql()));
+  await boss.work(QUEUES.notify, async () => dispatchNotifications({ sql: sql() }));
 
   await boss.work<{ trigger?: "schedule" | "manual" | "retry" }>(QUEUES.namedStorms, async ([job]) =>
     watchNamedStorms({ sql: sql(), userAgent: nwsUserAgent(e), correlationId: newCorrelationId(), trigger: job.data?.trigger ?? "schedule", appBaseUrl: e.APP_BASE_URL }));

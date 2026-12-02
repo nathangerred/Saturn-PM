@@ -3,7 +3,8 @@ import { getCurrentUser, hasRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { fmtRelative, fmtTime } from "@/lib/format";
 import { IMPLEMENTED_PROVIDERS as IMPLEMENTED, getSourceHealth, type SourceState } from "@/lib/ingestion/health";
-import { getRecentRuns, getReferenceGeography, getUnresolvedAlertCount } from "@/lib/queries";
+import { getNotificationChannelsStatus, getRecentRuns, getReferenceGeography, getUnresolvedAlertCount } from "@/lib/queries";
+import { TestNotifyButton } from "./test-notify-button";
 import { MANUAL_JOBS } from "@/lib/jobs";
 import { RunButton } from "./run-button";
 
@@ -29,6 +30,7 @@ export default async function SystemHealthPage() {
   const [health, user] = await Promise.all([getSourceHealth(sql()), getCurrentUser()]);
   const [runs, geo, unresolved] = await Promise.all([getRecentRuns("nws_alerts"), getReferenceGeography(), getUnresolvedAlertCount()]);
   const nwsZones = geo.find((g) => g.kind === "nws_forecast_zone");
+  const notify = await getNotificationChannelsStatus();
   const isAdmin = hasRole(user, "admin");
   return (
     <div className="space-y-4">
@@ -108,8 +110,24 @@ export default async function SystemHealthPage() {
         </table>
       </Card>
       <Card>
-        <CardHeader title="Notification providers" />
-        <div className="px-4 py-3 text-[13px] text-muted">Pushover and email delivery are Phase 5. Test-send controls will appear here once credentials are configured server-side.</div>
+        <CardHeader title="Notification channels" meta="configured server-side; secrets never shown" action={<TestNotifyButton disabled={!isAdmin || notify.channels.length === 0} />} />
+        {notify.channels.length === 0 ? (
+          <div className="px-4 py-3 text-[13px] text-muted">No channel configured. Alerts are recorded in Notification History and will send once a channel is set (NTFY_TOPIC_URL, PUSHOVER_*, RESEND_*, NOTIFY_WEBHOOK_URL).</div>
+        ) : (
+          <table className="w-full text-[13px]">
+            <thead className="border-b border-border"><tr>{["Channel", "Destination", "Sends", "Last 7 days"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-border">
+              {notify.channels.map((c) => (
+                <tr key={c.channel}>
+                  <td className={td}>{c.channel}</td>
+                  <td className={td}>{c.label}</td>
+                  <td className={td}>{c.minPriority === "high" ? "High priority only" : c.minPriority === "normal" ? "Normal and high" : "Everything"}</td>
+                  <td className={`${td} text-xs`}>{notify.recent.filter((r) => r.channel === c.channel).map((r) => `${r.n} ${r.status}`).join(", ") || "none"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </Card>
     </div>
   );

@@ -20,6 +20,7 @@ cp .env.example .env.local         # set DATABASE_URL, NWS_CONTACT_EMAIL, AUTH_M
 set -a; . ./.env.local; set +a     # scripts read process env
 pnpm db:migrate
 pnpm geo:nws-zones                 # NWS zone + county boundaries (~45 MB download, ~30s); needed for zone-based alerts
+pnpm geo:population                # Census tract centers + county estimates (~6 MB); needed for budget recommendations
 ALLOW_SYNTHETIC_DATA=true pnpm db:seed   # optional synthetic fixtures, clearly labelled
 ```
 

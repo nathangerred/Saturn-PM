@@ -26,7 +26,7 @@ See [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 ```bash
 pnpm install && cp .env.example .env.local
 set -a; . ./.env.local; set +a
-pnpm db:migrate && pnpm geo:nws-zones && ALLOW_SYNTHETIC_DATA=true pnpm db:seed
+pnpm db:migrate && pnpm geo:nws-zones && pnpm geo:population && ALLOW_SYNTHETIC_DATA=true pnpm db:seed
 pnpm dev & pnpm worker
 ```
 

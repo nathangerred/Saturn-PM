@@ -78,6 +78,7 @@ async function run(opts: WatchOptions, counts: RunCounts) {
     if (r.newlyConfirmed) announced.push(c.name);
   }
   const matched = await matchSightingsToStorms(sql, correlationId, opts.appBaseUrl, now);
+  if (matched > 0) await (await import("../storms/consolidate")).refreshBudgets(sql);
 
   const status = partial ? "partial" : candidates.length ? "success_with_events" : "success_no_events";
   await finishRun(sql, runId, PROVIDER, status, counts);

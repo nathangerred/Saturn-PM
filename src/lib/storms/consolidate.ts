@@ -5,6 +5,7 @@ import { clusterAlerts, seasonYear, stormCode, stormLifecycle, vtecEventKey } fr
 import { impactTier, TIER_RANK, type ImpactTier } from "./impact";
 import { emitEvent } from "../events";
 import { matchSightingsToStorms } from "../named-storms/watcher";
+import { recommendBudget } from "../budget/recommend";
 
 const LOCK_KEY = 7_210_100;
 
@@ -17,7 +18,10 @@ export interface ConsolidateOptions { sql: Sql; adjacencyKm?: number; correlatio
 export async function consolidateStorms(opts: ConsolidateOptions) {
   const result = await consolidateInTx(opts);
   // Newly created or regrouped storms may now match a name the Weather Channel already announced.
-  if (!("skipped" in result)) await matchSightingsToStorms(opts.sql, opts.correlationId, process.env.APP_BASE_URL ?? "", opts.now ?? new Date());
+  if (!("skipped" in result)) {
+    const named = await matchSightingsToStorms(opts.sql, opts.correlationId, process.env.APP_BASE_URL ?? "", opts.now ?? new Date());
+    if (named > 0) await refreshBudgets(opts.sql);
+  }
   return result;
 }
 
@@ -189,7 +193,39 @@ async function consolidateInTx({ sql, adjacencyKm = 100, correlationId, now = ne
         });
       }
     }
+    // Addressable market: residents whose 2020 Census tract center of population lies inside
+    // the footprint. Counts people where they live (a mountain zone does not get the valley
+    // city's residents). Recomputed only when the footprint changes.
+    await tx`
+      UPDATE storms s SET footprint_hash = md5(ST_AsBinary(s.footprint)),
+        footprint_km2 = ROUND((ST_Area(s.footprint::geography) / 1e6)::numeric, 1),
+        est_population = (SELECT SUM(p.population)::int FROM population_points p WHERE ST_Intersects(s.footprint, p.geom))
+      WHERE s.merged_into IS NULL AND s.lifecycle_status <> 'archived' AND s.footprint IS NOT NULL
+        AND s.footprint_hash IS DISTINCT FROM md5(ST_AsBinary(s.footprint))`;
+
+    await refreshBudgets(tx as unknown as Sql);
+
     log.info({ correlationId, ...result }, "Storm consolidation complete");
     return result;
   });
+}
+
+/** Recompute every live storm's budget recommendation (cheap; pure function per storm). */
+export async function refreshBudgets(sql: Sql) {
+  const forBudget = await sql<{ id: string; impact_tier: ImpactTier | null; impact_reasons: string[]; verified_name: string | null;
+      est_population: number | null; footprint_km2: string | null; regions: string[]; has_pop_data: boolean }[]>`
+      SELECT s.id, s.impact_tier, s.impact_reasons, s.verified_name, s.est_population, s.footprint_km2, s.regions,
+        EXISTS (SELECT 1 FROM population_points) AS has_pop_data
+      FROM storms s WHERE s.merged_into IS NULL AND s.lifecycle_status <> 'archived'`;
+    for (const s of forBudget) {
+      const rec = recommendBudget({
+        tier: s.impact_tier, tierReasons: s.impact_reasons, namedStorm: s.verified_name, regions: s.regions,
+        // No population loaded at all means unknown, not zero; loaded but nothing inside means 0 residents.
+        estPopulation: s.has_pop_data ? (s.est_population ?? 0) : null,
+        areaKm2: s.footprint_km2 == null ? null : Number(s.footprint_km2),
+      });
+      await sql`UPDATE storms SET recommended_budget_cents = ${rec.cents}, budget_rationale = ${sql.json(rec.rationale)}
+        WHERE id = ${s.id} AND (recommended_budget_cents IS DISTINCT FROM ${rec.cents} OR budget_rationale <> ${sql.json(rec.rationale)})`;
+    }
+
 }
